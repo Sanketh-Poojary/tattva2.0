@@ -308,6 +308,7 @@
       toggleChatWidget(false);
     }
     async function detectBackendHealth() {
+      if (!BACKEND_BASE) return;
       try {
         const res = await fetch(`${BACKEND_BASE}/api/health`);
         if (!res.ok) return;
@@ -651,8 +652,8 @@
       if (activeMap) { activeMap.remove(); activeMap = null; }
 
       activeMap = L.map(mapEl, { scrollWheelZoom: false }).setView([20, 15], 2);
-      L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
-        attribution: '&copy; OpenStreetMap &copy; CARTO &middot; GBIF',
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '&copy; OpenStreetMap contributors &middot; GBIF',
         maxZoom: 18
       }).addTo(activeMap);
 
