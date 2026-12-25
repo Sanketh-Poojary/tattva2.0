@@ -1073,7 +1073,9 @@
           return;
         }
 
-        const objectHit = cocoHits.find(h => COCO_BLOCKED_CLASSES.has(h.class) && h.score >= 0.50);
+        const objectHit = subjectLock === 'auto'
+  ? cocoHits.find(h => COCO_BLOCKED_CLASSES.has(h.class) && h.score >= 0.75)
+  : null;
         if (objectHit) {
           drawDetections([objectHit], true);
           out.innerHTML = `<div class="p-5 rounded-2xl bg-rose-950/45 border border-rose-500/45 text-xs text-rose-100"><strong>Organism Not Found:</strong> Detected non-biological object "<strong>${escHtml(objectHit.class)}</strong>" (${Math.round(objectHit.score * 100)}%).</div>`;
