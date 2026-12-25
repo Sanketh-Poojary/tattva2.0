@@ -1,0 +1,68 @@
+:root {
+      --bg-slate: #060d18;
+      --card-slate: #0c1726;
+      --well-slate: #081220;
+      --accent-cyan: #22d3ee;
+      --accent-emerald: #10b981;
+    }
+    body {
+      background:
+        radial-gradient(circle at 50% -10%, rgba(14, 58, 88, 0.45) 0%, rgba(6, 13, 24, 0.96) 52%),
+        radial-gradient(circle at 85% 25%, rgba(16, 185, 129, 0.08) 0%, transparent 40%),
+        #060d18;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      color: #e2e8f0;
+    }
+    .font-display { font-family: 'Outfit', 'Inter', sans-serif; }
+    .card-slate {
+      background: linear-gradient(150deg, rgba(13, 25, 42, 0.92), rgba(8, 17, 30, 0.96));
+      border: 1px solid rgba(148, 163, 184, 0.16);
+      box-shadow: 0 20px 45px -24px rgba(0, 0, 0, 0.85);
+    }
+    .well-slate {
+      background: rgba(6, 13, 24, 0.82);
+      border: 1px solid rgba(148, 163, 184, 0.14);
+    }
+    .nav-capsule {
+      background: rgba(9, 18, 32, 0.72);
+      backdrop-filter: blur(14px);
+      border: 1px solid rgba(148, 163, 184, 0.14);
+    }
+    .btn-primary {
+      background: linear-gradient(135deg, #06b6d4, #10b981);
+      color: #03151e;
+      font-weight: 800;
+      transition: transform 0.15s ease, filter 0.15s ease;
+    }
+    .btn-primary:hover { filter: brightness(1.08); transform: translateY(-1px); }
+    .btn-primary:disabled { opacity: 0.45; cursor: not-allowed; transform: none; }
+    .search-glow {
+      background: rgba(8, 19, 33, 0.96);
+      border: 1.5px solid rgba(34, 211, 238, 0.62);
+      box-shadow:
+        0 0 0 4px rgba(34, 211, 238, 0.09),
+        0 0 48px -10px rgba(16, 185, 129, 0.52),
+        0 18px 40px -22px rgba(0, 0, 0, 0.9);
+      transition: box-shadow 0.2s ease, border-color 0.2s ease;
+    }
+    .search-glow:focus-within {
+      border-color: rgba(52, 211, 153, 0.9);
+      box-shadow:
+        0 0 0 5px rgba(34, 211, 238, 0.16),
+        0 0 60px -8px rgba(34, 211, 238, 0.62);
+    }
+    .db-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+      padding: 0.2rem 0.6rem;
+      border-radius: 9999px;
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+      background: rgba(8, 18, 32, 0.9);
+      border: 1px solid rgba(34, 211, 238, 0.28);
+      color: #a5f3fc;
+    }
+    .leaflet-container { background: #071322; border-radius: 1rem; font-family: 'Inter', sans-serif; }
+    .drop-active { border-color: #22d3ee !important; background: rgba(6, 182, 212, 0.12) !important; }
