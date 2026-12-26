@@ -1011,125 +1011,46 @@
         ctx.fillText(label, x + 6 * scale, Math.max(16 * scale, y - 6 * scale));
       });
     }
+async function analyzeUploadedPhoto() {
+  const img = document.getElementById('photo-preview');
+  const out = document.getElementById('photo-result');
+  const stage = document.getElementById('photo-stage');
+  if (!img || stage.classList.contains('hidden')) {
+    out.innerHTML = `<div class="p-4 rounded-2xl well-slate text-xs text-amber-200">Please upload or capture a photo first.</div>`;
+    return;
+  }
 
-    async function analyzeUploadedPhoto() {
-      const img = document.getElementById('photo-preview');
-      const out = document.getElementById('photo-result');
-      const stage = document.getElementById('photo-stage');
-      if (!img || stage.classList.contains('hidden')) {
-        out.innerHTML = `<div class="p-4 rounded-2xl well-slate text-xs text-amber-200">Please upload or capture a photo first.</div>`;
-        return;
-      }
+  const subjectLock = document.getElementById('photo-subject-lock').value;
 
-      const subjectLock = document.getElementById('photo-subject-lock').value;
+  if (!BACKEND_BASE) {
+    out.innerHTML = `<div class="p-4 rounded-2xl well-slate text-xs text-amber-200">AI-only Visual ID requires a hosted backend exposing <code>POST /api/vision/identify</code>.</div>`;
+    return;
+  }
 
-      if (serverAiReady) {
-        if (!chargeCredits(3, 'Cloud Photo ID')) return;
-        out.innerHTML = `<div class="p-4 rounded-2xl well-slate text-xs text-cyan-200">Routing photo to dedicated Cloud Vision (${subjectLock === 'plant' ? 'Pl@ntNet Flora DB' : activeModel}) + GBIF Verification...</div>`;
-        try {
-          const res = await fetch(`${BACKEND_BASE}/api/vision/identify`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ image: img.src, subject: subjectLock, model: activeModel })
-          });
-          if (!res.ok) throw new Error();
-          const data = await res.json();
-          if (!data.found) {
-            out.innerHTML = `<div class="p-5 rounded-2xl bg-rose-950/40 border border-rose-500/40 text-xs text-rose-200"><strong>Organism Not Found:</strong> ${escHtml(data.reason || 'Human, portrait, or non-biological subject rejected.')}</div>`;
-            return;
-          }
-          renderPhotoCandidates([{ common: data.commonName || data.scientificName, sci: data.scientificName, conf: Math.round((data.confidence || 0.85) * 100) }], 'Dedicated Cloud Vision + GBIF Verified');
-          return;
-        } catch {
-          refundCredits(3, 'Cloud Photo ID');
-        }
-      }
+  if (!chargeCredits(3, 'Cloud Photo ID')) return;
+  out.innerHTML = `<div class="p-4 rounded-2xl well-slate text-xs text-cyan-200">Identifying with AI (${escHtml(activeModel)})...</div>`;
 
-      out.innerHTML = `<div class="p-4 rounded-2xl well-slate text-xs text-cyan-200">Running on-device species guard (COCO-SSD + MobileNet v2) &amp; verifying candidates against GBIF Backbone...</div>`;
-      try {
-        await ensureOnDeviceVision();
-        const cocoHits = await cocoModel.detect(img);
-
-        const humanHit = cocoHits.find(h => h.class === 'person' && h.score >= 0.40);
-        if (humanHit) {
-          drawDetections([humanHit], true);
-          out.innerHTML = `<div class="p-5 rounded-2xl bg-rose-950/45 border border-rose-500/45 text-xs text-rose-100"><strong>Organism Not Found (Human Rejected):</strong> Detected a human subject (${Math.round(humanHit.score * 100)}%). Tattva strictly excludes humans and portraits from wildlife species lookup.</div>`;
-          return;
-        }
-
-        const directAnimals = cocoHits.filter(h => COCO_DIRECT_WILDLIFE[h.class] && h.score >= 0.45);
-        if (directAnimals.length) {
-          drawDetections(directAnimals, false);
-          if (subjectLock === 'plant' || subjectLock === 'fungus') {
-            out.innerHTML = `<div class="p-5 rounded-2xl bg-amber-950/40 border border-amber-400/40 text-xs text-amber-200"><strong>Subject Lock Mismatch:</strong> Detected an animal (<em>${escHtml(directAnimals[0].class)}</em>), but Subject Lock is set to <strong>${escHtml(subjectLock)}</strong>. Switch Subject Lock to <strong>Auto</strong> or <strong>Animal</strong>.</div>`;
-            return;
-          }
-          const cands = directAnimals.map(a => ({
-            common: COCO_DIRECT_WILDLIFE[a.class].common,
-            sci: COCO_DIRECT_WILDLIFE[a.class].sci,
-            conf: Math.round(a.score * 100)
-          }));
-          renderPhotoCandidates(cands, 'On-Device Wildlife Detector + GBIF Backbone (0 credits)');
-          return;
-        }
-
-        const objectHit = subjectLock === 'auto'
-  ? cocoHits.find(h => COCO_BLOCKED_CLASSES.has(h.class) && h.score >= 0.75)
-  : null;
-        if (objectHit) {
-          drawDetections([objectHit], true);
-          out.innerHTML = `<div class="p-5 rounded-2xl bg-rose-950/45 border border-rose-500/45 text-xs text-rose-100"><strong>Organism Not Found:</strong> Detected non-biological object "<strong>${escHtml(objectHit.class)}</strong>" (${Math.round(objectHit.score * 100)}%).</div>`;
-          return;
-        }
-
-        const preds = await mobileNetModel.classify(img, 4);
-        const valid = [];
-        for (const p of preds) {
-          const conf = Math.round(p.probability * 100);
-          const primaryLabel = p.className.split(',')[0].trim();
-          if (conf < 50 || NON_BIO_BLOCKLIST.test(primaryLabel)) continue;
-          const verified = await resolveSingleOrganism(primaryLabel, true);
-          if (!verified.found) continue;
-          if (subjectLock !== 'auto' && verified.logicalKingdom.category.toLowerCase() !== subjectLock) continue;
-          valid.push({ common: verified.commonName, sci: verified.scientificName, conf });
-        }
-
-        if (!valid.length) {
-          out.innerHTML = `
-            <div class="p-5 rounded-2xl bg-amber-950/35 border border-amber-400/35 text-xs text-amber-100">
-              <strong>No Organism Confidently Detected:</strong> Confidence was below the 50% safety floor or did not pass GBIF biological verification. Try a closer, brighter shot (or connect the Vercel backend with Pl@ntNet + Flash-Lite for fine-grained flora &amp; aquatic species).
-            </div>`;
-          return;
-        }
-        renderPhotoCandidates(valid, 'On-Device Guard + GBIF Backbone Verification (0 credits)');
-      } catch {
-        out.innerHTML = `<div class="p-4 rounded-2xl bg-rose-950/40 border border-rose-500/35 text-xs text-rose-200">Could not initialize vision models in this browser environment.</div>`;
-      }
+  try {
+    const res = await fetch(`${BACKEND_BASE}/api/vision/identify`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ image: img.src, subject: subjectLock, model: activeModel })
+    });
+    if (!res.ok) throw new Error();
+    const data = await res.json();
+    if (!data.found) {
+      out.innerHTML = `<div class="p-5 rounded-2xl bg-rose-950/40 border border-rose-500/40 text-xs text-rose-200"><strong>Organism Not Found:</strong> ${escHtml(data.reason || 'No organism detected.')}</div>`;
+      return;
     }
-
-    function renderPhotoCandidates(candidates, sourceLabel) {
-      const out = document.getElementById('photo-result');
-      out.innerHTML = `
-        <div class="p-5 rounded-2xl well-slate space-y-3">
-          <div class="flex flex-wrap items-center justify-between gap-2 text-[11px]">
-            <span class="font-bold uppercase tracking-wider text-emerald-300">Verified Candidate Matches</span>
-            <span class="text-slate-400">${escHtml(sourceLabel)}</span>
-          </div>
-          ${candidates.map(c => `
-            <div class="p-3.5 rounded-xl bg-slate-900/80 border border-slate-700/70 flex flex-wrap items-center justify-between gap-3">
-              <div class="flex-1 min-w-[180px]">
-                <div class="flex items-center justify-between text-xs mb-1">
-                  <strong class="text-white">${escHtml(c.common)} <span class="italic text-cyan-300 font-normal">(${escHtml(c.sci)})</span></strong>
-                  <span class="font-mono font-bold text-emerald-300">${c.conf}%</span>
-                </div>
-                <div class="w-full h-1.5 rounded-full bg-slate-800 overflow-hidden">
-                  <div class="h-full bg-gradient-to-r from-cyan-400 to-emerald-400" style="width:${Math.min(100, c.conf)}%"></div>
-                </div>
-              </div>
-              <button type="button" onclick="runQuery('${escJsAttr(c.sci)}')" class="btn-primary px-4 py-1.5 rounded-full text-xs">Open Spotlight &rarr;</button>
-            </div>`).join('')}
-        </div>`;
-    }
+    renderPhotoCandidates(
+      [{ common: data.commonName || data.scientificName, sci: data.scientificName, conf: Math.round((data.confidence || 0.85) * 100) }],
+      `AI Vision (${activeModel})`
+    );
+  } catch {
+    refundCredits(3, 'Cloud Photo ID');
+    out.innerHTML = `<div class="p-4 rounded-2xl bg-rose-950/40 border border-rose-500/35 text-xs text-rose-200">Could not reach <code>/api/vision/identify</code>.</div>`;
+  }
+}
 
     // =========================================================================
     // 9. SEQUENCE LAB PRO (4 SEPARATE SPECIALIZED DATABASES)
