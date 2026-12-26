@@ -66,6 +66,7 @@
           <button id="nav-sequence" type="button" onclick="switchView('sequence')" class="px-3.5 py-1.5 rounded-full text-xs font-semibold text-slate-400 hover:text-white">Sequence Lab</button>
           <button id="nav-microbes" type="button" onclick="switchView('microbes')" class="px-3.5 py-1.5 rounded-full text-xs font-semibold text-slate-400 hover:text-white">Microbes</button>
           <button id="nav-news" type="button" onclick="switchView('news')" class="px-3.5 py-1.5 rounded-full text-xs font-semibold text-slate-400 hover:text-white">Daily News</button>
+          <button id="nav-about" type="button" onclick="switchView('about')" class="px-3.5 py-1.5 rounded-full text-xs font-semibold text-slate-400 hover:text-white">About</button>
         </div>
 
         <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
@@ -90,6 +91,7 @@
         <button type="button" onclick="switchView('sequence')" class="px-3 py-1 rounded-full text-[11px] font-semibold well-slate text-slate-200">Sequence Lab</button>
         <button type="button" onclick="switchView('microbes')" class="px-3 py-1 rounded-full text-[11px] font-semibold well-slate text-slate-200">Microbes</button>
         <button type="button" onclick="switchView('news')" class="px-3 py-1 rounded-full text-[11px] font-semibold well-slate text-slate-200">News</button>
+        <button type="button" onclick="switchView('about')" class="px-3 py-1 rounded-full text-[11px] font-semibold well-slate text-slate-200">About</button>
         <button type="button" onclick="openCompareModal()" class="px-3 py-1 rounded-full text-[11px] font-semibold well-slate text-slate-200">Compare</button>
         <button type="button" onclick="openDbMatrixModal()" class="px-3 py-1 rounded-full text-[11px] font-bold well-slate text-emerald-300">Databases</button>
       </div>
@@ -282,7 +284,43 @@
       </div>
       <div id="news-grid" class="grid md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
     </main>
+    
+    <!-- VIEW 6: ABOUT -->
+    <main id="view-about" class="hidden flex-1 w-full max-w-4xl mx-auto px-4 pt-8 pb-20">
+      <div class="card-slate rounded-3xl p-6 sm:p-8 space-y-5">
+        <div>
+          <span class="text-[11px] font-bold uppercase tracking-wider text-cyan-300">Creator & Project</span>
+          <h2 class="font-display text-2xl sm:text-3xl font-black text-white mt-1">About Sanketh Poojary</h2>
+        </div>
 
+        <p class="text-sm text-slate-200 leading-relaxed">
+          Built by <strong>Sanketh Poojary</strong> in Moodubidire, Karnataka — a first-year B.Sc. student in
+          Microbiology, Biochemistry, and Botany at Alva's Degree College (Autonomous). Focused on computational
+          biology, Biopython, Galaxy NGS workflows, and browser-deployed web apps.
+        </p>
+
+        <div class="grid sm:grid-cols-2 gap-3 text-xs">
+          <div class="p-4 rounded-2xl well-slate space-y-1">
+            <div class="font-bold text-cyan-300 uppercase tracking-wider text-[10px]">Portfolio & Tools</div>
+            <div class="text-slate-200">sanketh.tech · NucLens · Virasat Volunteer Dashboard</div>
+          </div>
+          <div class="p-4 rounded-2xl well-slate space-y-1">
+            <div class="font-bold text-emerald-300 uppercase tracking-wider text-[10px]">Technical Skills</div>
+            <div class="text-slate-200">Python · SQL fundamentals · Biopython & web basics</div>
+          </div>
+        </div>
+
+        <div class="p-4 rounded-2xl well-slate space-y-1.5">
+          <div class="text-xs font-bold uppercase tracking-wider text-amber-300">Concept Note: Smart Sense Sticker</div>
+          <p class="text-xs text-slate-300 leading-relaxed">
+            Includes conceptual project notes on low-cost, thermally stable (4°C–42°C) dual-zone
+            colorimetric stickers applied directly to the outer surface of fruit to indicate ripeness and spoilage
+            via smartphone scanning — strictly an early concept rather than a shipped product.
+          </p>
+        </div>
+      </div>
+    </main>
+    
     <footer class="border-t border-slate-800/80 py-5 px-4 text-center text-[11px] text-slate-500">
       Tattva &middot; 10 Dedicated Scientific Databases (COL, GBIF, iNaturalist/IUCN, NCBI Taxonomy, NCBI Datasets v2, MyGene.info, UniProtKB, ClinVar, Europe PMC, Crossref) &middot; Low-Cost Flash-Lite Only
     </footer>

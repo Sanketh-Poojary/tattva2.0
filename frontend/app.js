@@ -335,7 +335,7 @@
     function switchView(view) {
       activeView = view;
       if (view !== 'photo') stopCamera();
-      ['discover','photo','sequence','microbes','news'].forEach(v => {
+      ['discover','photo','sequence','microbes','news','about'].forEach(v => {
         document.getElementById(`view-${v}`)?.classList.toggle('hidden', v !== view);
         const btn = document.getElementById(`nav-${v}`);
         if (btn) btn.className = v === view
