@@ -1,7 +1,7 @@
 // =========================================================================
     // 1. STATE, DEDICATED DATABASE REGISTRY & STRICT BIOLOGICAL ALIASES
     // =========================================================================
-    const BACKEND_BASE = 'https://tattva20-mfsf.vercel.app';
+    const BACKEND_BASE = 'tattva20-mfsf-1dx38yvlk-sanketh-poojarys-projects.vercel.app';
     let activeView = 'discover';
     let authMode = 'login';
     let searchMode = 'direct';
