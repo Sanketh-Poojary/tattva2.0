@@ -895,127 +895,146 @@ window.fetch = (url, opts = {}) => {
     // 8. PHOTO ID (CAMERA, DRAG-DROP, QUALITY CHECK, TF.JS + GBIF VERIFICATION)
     // =========================================================================
     function loadScriptOnce(src) {
-      return new Promise((resolve, reject) => {
-        if (document.querySelector(`script[src="${src}"]`)) return resolve();
-        const s = document.createElement('script');
-        s.src = src;
-        s.onload = resolve;
-        s.onerror = reject;
-        document.head.appendChild(s);
-      });
-    }
+  return new Promise((resolve, reject) => {
+    if (document.querySelector(`script[src="${src}"]`)) return resolve();
+    const s = document.createElement('script');
+    s.src = src;
+    s.onload = resolve;
+    s.onerror = reject;
+    document.head.appendChild(s);
+  });
+}
 
-    async function ensureOnDeviceVision() {
-      if (cocoModel && mobileNetModel) return true;
-      if (!tfReadyPromise) {
-        tfReadyPromise = (async () => {
-          await loadScriptOnce('https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.20.0/dist/tf.min.js');
-          await loadScriptOnce('https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js');
-          await loadScriptOnce('https://cdn.jsdelivr.net/npm/@tensorflow-models/mobilenet@2.1.1/dist/mobilenet.min.js');
-          [cocoModel, mobileNetModel] = await Promise.all([
-            window.cocoSsd.load(),
-            window.mobilenet.load({ version: 2, alpha: 1.0 })
-          ]);
-          return true;
-        })();
-      }
-      return tfReadyPromise;
-    }
+async function ensureOnDeviceVision() {
+  if (cocoModel && mobileNetModel) return true;
+  if (!tfReadyPromise) {
+    tfReadyPromise = (async () => {
+      await loadScriptOnce('https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js');
+      await loadScriptOnce('https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js');
+      await loadScriptOnce('https://cdn.jsdelivr.net/npm/@tensorflow-models/mobilenet@2.1.1/dist/mobilenet.min.js');
+      [cocoModel, mobileNetModel] = await Promise.all([
+        window.cocoSsd.load(),
+        window.mobilenet.load({ version: 2, alpha: 1.0 })
+      ]);
+      return true;
+    })();
+  }
+  return tfReadyPromise;
+}
 
-    async function toggleCamera() {
-      if (cameraStream) { stopCamera(); return; }
-      try {
-        cameraStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
-        const v = document.getElementById('camera-video');
-        v.srcObject = cameraStream;
-        document.getElementById('camera-panel').classList.remove('hidden');
-        document.getElementById('camera-toggle-btn').textContent = 'Stop Camera';
-      } catch {
-        showToast('Camera permission denied or unavailable.');
-      }
-    }
-    function stopCamera() {
-      if (cameraStream) { cameraStream.getTracks().forEach(t => t.stop()); cameraStream = null; }
-      document.getElementById('camera-panel')?.classList.add('hidden');
-      const btn = document.getElementById('camera-toggle-btn');
-      if (btn) btn.textContent = 'Use Camera';
-    }
-    function captureCameraFrame() {
-      const v = document.getElementById('camera-video');
-      if (!v || !v.videoWidth) return;
-      const c = document.createElement('canvas');
-      c.width = v.videoWidth; c.height = v.videoHeight;
-      c.getContext('2d').drawImage(v, 0, 0);
-      loadPreviewDataUrl(c.toDataURL('image/jpeg', 0.9));
-      stopCamera();
-    }
+async function toggleCamera() {
+  if (cameraStream) {
+    stopCamera();
+    return;
+  }
+  try {
+    cameraStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+    const v = document.getElementById('camera-video');
+    if (v) v.srcObject = cameraStream;
+    document.getElementById('camera-panel')?.classList.remove('hidden');
+    const btn = document.getElementById('camera-toggle-btn');
+    if (btn) btn.textContent = 'Stop Camera';
+  } catch {
+    showToast('Camera permission denied or unavailable.');
+  }
+}
 
-    function handlePhotoSelected(e) {
-      const file = e.target.files?.[0];
-      if (!file) return;
-      const reader = new FileReader();
-      reader.onload = ev => loadPreviewDataUrl(ev.target.result);
-      reader.readAsDataURL(file);
-    }
+function stopCamera() {
+  if (cameraStream) {
+    cameraStream.getTracks().forEach(t => t.stop());
+    cameraStream = null;
+  }
+  document.getElementById('camera-panel')?.classList.add('hidden');
+  const btn = document.getElementById('camera-toggle-btn');
+  if (btn) btn.textContent = 'Use Camera';
+}
 
-    function loadPreviewDataUrl(dataUrl) {
-      const img = document.getElementById('photo-preview');
-      img.onload = () => {
-        document.getElementById('photo-stage').classList.remove('hidden');
-        document.getElementById('photo-drop-hint').classList.add('hidden');
-        const overlay = document.getElementById('photo-overlay');
-        overlay.width = img.naturalWidth;
-        overlay.height = img.naturalHeight;
-        overlay.getContext('2d').clearRect(0, 0, overlay.width, overlay.height);
-        checkPhotoQuality(img);
-      };
-      img.src = dataUrl;
-      document.getElementById('photo-result').innerHTML = '';
-    }
+function captureCameraFrame() {
+  const v = document.getElementById('camera-video');
+  if (!v || !v.videoWidth) return;
+  const c = document.createElement('canvas');
+  c.width = v.videoWidth;
+  c.height = v.videoHeight;
+  c.getContext('2d').drawImage(v, 0, 0);
+  loadPreviewDataUrl(c.toDataURL('image/jpeg', 0.9));
+  stopCamera();
+}
 
-    function checkPhotoQuality(img) {
-      const bar = document.getElementById('photo-quality-bar');
-      const c = document.createElement('canvas');
-      c.width = 64; c.height = 64;
-      const ctx = c.getContext('2d');
-      ctx.drawImage(img, 0, 0, 64, 64);
-      const data = ctx.getImageData(0, 0, 64, 64).data;
-      let sum = 0;
-      for (let i = 0; i < data.length; i += 4) sum += (data[i] * 0.299 + data[i+1] * 0.587 + data[i+2] * 0.114);
-      const brightness = Math.round(sum / (64 * 64));
-      const lowRes = img.naturalWidth < 220 || img.naturalHeight < 220;
-      const dark = brightness < 45;
-      bar.classList.remove('hidden');
-      bar.innerHTML = `
-        <span class="text-slate-300">Resolution: <strong class="text-white">${img.naturalWidth}&times;${img.naturalHeight}px</strong> &middot; Brightness: <strong class="text-white">${brightness}/255</strong></span>
-        <span class="${(lowRes || dark) ? 'text-amber-300' : 'text-emerald-300'} font-bold">
-          ${lowRes ? 'Low resolution warning' : dark ? 'Photo looks dark — brighter light improves accuracy' : 'Good image quality'}
-        </span>`;
-    }
+function handlePhotoSelected(e) {
+  const file = e.target.files?.[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = ev => loadPreviewDataUrl(ev.target.result);
+  reader.readAsDataURL(file);
+}
 
-    function drawDetections(detections, isRejected) {
-      const overlay = document.getElementById('photo-overlay');
-      const img = document.getElementById('photo-preview');
-      if (!overlay || !img) return;
+function loadPreviewDataUrl(dataUrl) {
+  const img = document.getElementById('photo-preview');
+  if (!img) return;
+  img.onload = () => {
+    document.getElementById('photo-stage')?.classList.remove('hidden');
+    document.getElementById('photo-drop-hint')?.classList.add('hidden');
+    const overlay = document.getElementById('photo-overlay');
+    if (overlay) {
       overlay.width = img.naturalWidth;
       overlay.height = img.naturalHeight;
-      const ctx = overlay.getContext('2d');
-      ctx.clearRect(0, 0, overlay.width, overlay.height);
-      const scale = Math.max(1, Math.round(overlay.width / 420));
-      detections.forEach(d => {
-        const [x, y, w, h] = d.bbox;
-        const color = isRejected ? '#fb7185' : '#22d3ee';
-        ctx.strokeStyle = color;
-        ctx.lineWidth = 3 * scale;
-        ctx.strokeRect(x, y, w, h);
-        ctx.fillStyle = color;
-        ctx.font = `bold ${14 * scale}px Inter, sans-serif`;
-        const label = `${d.class} (${Math.round(d.score * 100)}%)`;
-        ctx.fillRect(x, Math.max(0, y - 22 * scale), ctx.measureText(label).width + 12 * scale, 22 * scale);
-        ctx.fillStyle = '#03151e';
-        ctx.fillText(label, x + 6 * scale, Math.max(16 * scale, y - 6 * scale));
-      });
+      overlay.getContext('2d').clearRect(0, 0, overlay.width, overlay.height);
     }
+    checkPhotoQuality(img);
+  };
+  img.src = dataUrl;
+  const out = document.getElementById('photo-result');
+  if (out) out.innerHTML = '';
+}
+
+function checkPhotoQuality(img) {
+  const bar = document.getElementById('photo-quality-bar');
+  if (!bar) return;
+  const c = document.createElement('canvas');
+  c.width = 64;
+  c.height = 64;
+  const ctx = c.getContext('2d');
+  ctx.drawImage(img, 0, 0, 64, 64);
+  const data = ctx.getImageData(0, 0, 64, 64).data;
+  let sum = 0;
+  for (let i = 0; i < data.length; i += 4) {
+    sum += (data[i] * 0.299 + data[i + 1] * 0.587 + data[i + 2] * 0.114);
+  }
+  const brightness = Math.round(sum / (64 * 64));
+  const lowRes = img.naturalWidth < 220 || img.naturalHeight < 220;
+  const dark = brightness < 45;
+  bar.classList.remove('hidden');
+  bar.innerHTML = `
+    <span class="text-slate-300">Resolution: <strong class="text-white">${img.naturalWidth}&times;${img.naturalHeight}px</strong> &middot; Brightness: <strong class="text-white">${brightness}/255</strong></span>
+    <span class="${(lowRes || dark) ? 'text-amber-300' : 'text-emerald-300'} font-bold">
+      ${lowRes ? 'Low resolution warning' : dark ? 'Photo looks dark — brighter light improves accuracy' : 'Good image quality'}
+    </span>`;
+}
+
+function drawDetections(detections, isRejected) {
+  const overlay = document.getElementById('photo-overlay');
+  const img = document.getElementById('photo-preview');
+  if (!overlay || !img) return;
+  overlay.width = img.naturalWidth;
+  overlay.height = img.naturalHeight;
+  const ctx = overlay.getContext('2d');
+  ctx.clearRect(0, 0, overlay.width, overlay.height);
+  const scale = Math.max(1, Math.round(overlay.width / 420));
+  detections.forEach(d => {
+    const [x, y, w, h] = d.bbox;
+    const color = isRejected ? '#fb7185' : '#22d3ee';
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 3 * scale;
+    ctx.strokeRect(x, y, w, h);
+    ctx.fillStyle = color;
+    ctx.font = `bold ${14 * scale}px Inter, sans-serif`;
+    const label = `${d.class} (${Math.round(d.score * 100)}%)`;
+    ctx.fillRect(x, Math.max(0, y - 22 * scale), ctx.measureText(label).width + 12 * scale, 22 * scale);
+    ctx.fillStyle = '#03151e';
+    ctx.fillText(label, x + 6 * scale, Math.max(16 * scale, y - 6 * scale));
+  });
+}
+
 function compressImageDataUrl(img, maxDim = 1024, quality = 0.78) {
   const w = img.naturalWidth || 0;
   const h = img.naturalHeight || 0;
@@ -1046,49 +1065,98 @@ function renderPhotoCandidates(candidates, sourceLabel) {
   `).join('');
 }
 
-async function analyzeUploadedPhoto() {
-      const img = document.getElementById('photo-preview');
-      const out = document.getElementById('photo-result');
-      const stage = document.getElementById('photo-stage');
-      if (!img || stage.classList.contains('hidden')) {
-        out.innerHTML = `<div class="p-4 rounded-2xl well-slate text-xs text-amber-200">Please upload or capture a photo first.</div>`;
-        return;
-      }
+async function runOnDeviceFallback(img, out) {
+  out.innerHTML = `<div class="p-4 rounded-2xl well-slate text-xs text-cyan-200">Cloud unavailable — switching to free on-device AI...</div>`;
+  try {
+    await ensureOnDeviceVision();
+    const [detections, predictions] = await Promise.all([
+      cocoModel.detect(img),
+      mobileNetModel.classify(img)
+    ]);
 
-      const subjectLock = document.getElementById('photo-subject-lock').value;
-
-      if (!chargeCredits(3, 'Cloud Photo ID')) return;
-      out.innerHTML = `<div class="p-4 rounded-2xl well-slate text-xs text-cyan-200">Identifying with AI (${escHtml(activeModel)})...</div>`;
-     
-      try {
-      const compressed = compressImageDataUrl(img, 1024, 0.78);
-      const res = await fetch(`${BACKEND_BASE}/api/vision/identify`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          imageBase64: compressed,
-          image: compressed,
-          subjectLock,
-          subject: subjectLock,
-          model: activeModel
-        })
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(`HTTP ${res.status}: ${data.error || 'Vision request failed'}`);
-      const isFound = data.found !== false && (data.isOrganism !== false) && Boolean(data.scientificName || data.commonName);
-      if (!isFound) {
-        out.innerHTML = `<div class="p-5 rounded-2xl bg-rose-950/40 border border-rose-500/40 text-xs text-rose-200"><strong>Organism Not Found:</strong> ${escHtml(data.reason || data.notes || 'No organism detected.')}</div>`;
-        return;
-      }
-      renderPhotoCandidates(
-        [{ common: data.commonName || data.scientificName, sci: data.scientificName, conf: Math.round((data.confidence || 0.85) * 100) }],
-        `AI Vision (${activeModel})`
-      );
-    } catch (err) {
-      refundCredits(3, 'Cloud Photo ID');
-      out.innerHTML = `<div class="p-4 rounded-2xl bg-rose-950/40 border border-rose-500/35 text-xs text-rose-200">Vision error: <code>${escHtml(err?.message || 'Could not reach /api/vision/identify')}</code>.</div>`;
+    if (detections?.length) {
+      drawDetections(detections, false);
     }
+
+    const candidates = (predictions || []).slice(0, 3).map(p => ({
+      common: p.className.split(',')[0].trim(),
+      sci: '',
+      conf: Math.round((p.probability || 0) * 100)
+    }));
+
+    if (!candidates.length) {
+      out.innerHTML = `<div class="p-4 rounded-2xl bg-rose-950/40 border border-rose-500/40 text-xs text-rose-200">On-device AI could not identify this image.</div>`;
+      return;
+    }
+
+    renderPhotoCandidates(candidates, 'On-Device AI (Free Fallback)');
+  } catch (fallbackErr) {
+    out.innerHTML = `<div class="p-4 rounded-2xl bg-rose-950/40 border border-rose-500/35 text-xs text-rose-200">Vision error: <code>${escHtml(fallbackErr?.message || 'Both cloud and on-device vision failed')}</code>.</div>`;
   }
+}
+
+async function analyzeUploadedPhoto() {
+  const img = document.getElementById('photo-preview');
+  const out = document.getElementById('photo-result');
+  const stage = document.getElementById('photo-stage');
+
+  if (!out) return;
+  if (!img || !img.src || stage?.classList.contains('hidden')) {
+    out.innerHTML = `<div class="p-4 rounded-2xl well-slate text-xs text-amber-200">Please upload or capture a photo first.</div>`;
+    return;
+  }
+
+  const subjectLock = document.getElementById('photo-subject-lock')?.value || 'auto';
+  const modelName = typeof activeModel !== 'undefined' && activeModel ? activeModel : 'default';
+
+  if (!chargeCredits(3, 'Cloud Photo ID')) return;
+  out.innerHTML = `<div class="p-4 rounded-2xl well-slate text-xs text-cyan-200">Identifying with AI (${escHtml(modelName)})...</div>`;
+
+  try {
+    const compressed = compressImageDataUrl(img, 1024, 0.78);
+    const res = await fetch(`${BACKEND_BASE}/api/vision/identify`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        imageBase64: compressed,
+        subjectLock,
+        model: modelName
+      })
+    });
+
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(`HTTP ${res.status}: ${data.error || 'Vision request failed'}`);
+
+    const isFound = data.found !== false && data.isOrganism !== false && Boolean(data.scientificName || data.commonName);
+    if (!isFound) {
+      out.innerHTML = `<div class="p-5 rounded-2xl bg-rose-950/40 border border-rose-500/40 text-xs text-rose-200"><strong>Organism Not Found:</strong> ${escHtml(data.reason || data.notes || 'No organism detected.')}</div>`;
+      return;
+    }
+
+    const toPercent = (val) => {
+      const n = Number(val ?? 0.85);
+      return n > 1 ? Math.round(n) : Math.round(n * 100);
+    };
+
+    const list = Array.isArray(data.candidates) && data.candidates.length
+      ? data.candidates.map(c => ({
+          common: c.commonName || c.common || c.scientificName || c.sci,
+          sci: c.scientificName || c.sci || '',
+          conf: toPercent(c.confidence ?? c.conf)
+        }))
+      : [{
+          common: data.commonName || data.scientificName,
+          sci: data.scientificName || '',
+          conf: toPercent(data.confidence)
+        }];
+
+    renderPhotoCandidates(list, `AI Vision (${modelName})`);
+  } catch (err) {
+    console.warn('Cloud vision failed, falling back to on-device:', err);
+    refundCredits(3, 'Cloud Photo ID');
+    await runOnDeviceFallback(img, out);
+  }
+}
 
     // =========================================================================
     // 9. SEQUENCE LAB PRO (4 SEPARATE SPECIALIZED DATABASES)
