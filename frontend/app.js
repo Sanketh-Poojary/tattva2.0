@@ -12,9 +12,14 @@
       catch { return []; }
     }
     let querySeq = 0;
-    const nativeFetch = window.fetch.bind(window);
-    window.fetch = (url, opts = {}) => (!opts.signal && /^https?:/.test(String(url)) && AbortSignal.timeout)
-      ? nativeFetch(url, { ...opts, signal: AbortSignal.timeout(12000) }) : nativeFetch(url, opts);
+   const nativeFetch = window.fetch.bind(window);
+window.fetch = (url, opts = {}) => {
+  const u = String(url);
+  const isApi = u.startsWith('/api/') || u.startsWith(BACKEND_BASE);
+  return (!opts.signal && isApi && AbortSignal.timeout)
+    ? nativeFetch(url, { ...opts, signal: AbortSignal.timeout(25000) })
+    : nativeFetch(url, opts);
+};
     let credits = Number(localStorage.getItem('tattva_credits') || '25') || 0;
     let creditLedger = readList('tattva_ledger');
     let notebook = readList('tattva_notebook_v4');
@@ -1011,6 +1016,36 @@
         ctx.fillText(label, x + 6 * scale, Math.max(16 * scale, y - 6 * scale));
       });
     }
+function compressImageDataUrl(img, maxDim = 1024, quality = 0.78) {
+  const w = img.naturalWidth || 0;
+  const h = img.naturalHeight || 0;
+  if (!w || !h) return img.src;
+  const scale = Math.min(1, maxDim / Math.max(w, h));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, Math.round(w * scale));
+  canvas.height = Math.max(1, Math.round(h * scale));
+  const ctx = canvas.getContext('2d');
+  ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+  return canvas.toDataURL('image/jpeg', quality);
+}
+
+function renderPhotoCandidates(candidates, sourceLabel) {
+  const out = document.getElementById('photo-result');
+  if (!out) return;
+  out.innerHTML = (candidates || []).map(c => `
+    <div class="p-4 rounded-2xl well-slate border border-cyan-400/30 flex flex-wrap items-center justify-between gap-3">
+      <div>
+        <div class="text-[10px] font-bold uppercase tracking-wider text-cyan-300">${escHtml(sourceLabel)}</div>
+        <div class="font-display text-lg font-bold text-white">${escHtml(c.common || c.commonName || c.sci || c.scientificName)}</div>
+        <div class="text-xs italic text-slate-300">${escHtml(c.sci || c.scientificName || '')} &middot; ${escHtml(String(c.conf ?? Math.round((c.confidence || 0) * 100)))}% match</div>
+      </div>
+      <button type="button" onclick="runQuery('${escJsAttr(c.sci || c.scientificName || c.common || c.commonName)}')" class="btn-primary px-4 py-2 rounded-full text-xs">
+        Open Spotlight
+      </button>
+    </div>
+  `).join('');
+}
+
 async function analyzeUploadedPhoto() {
       const img = document.getElementById('photo-preview');
       const out = document.getElementById('photo-result');
