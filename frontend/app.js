@@ -1059,34 +1059,34 @@ async function analyzeUploadedPhoto() {
 
       if (!chargeCredits(3, 'Cloud Photo ID')) return;
       out.innerHTML = `<div class="p-4 rounded-2xl well-slate text-xs text-cyan-200">Identifying with AI (${escHtml(activeModel)})...</div>`;
-
+     
       try {
-        const res = await fetch(`${BACKEND_BASE}/api/vision/identify`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            imageBase64: img.src,
-            image: img.src,
-            subjectLock,
-            subject: subjectLock,
-            model: activeModel
-          })
-        });
-        if (!res.ok) throw new Error();
-        const data = await res.json();
-        const isFound = data.found !== false && (data.isOrganism !== false) && Boolean(data.scientificName || data.commonName);
-        if (!isFound) {
-          out.innerHTML = `<div class="p-5 rounded-2xl bg-rose-950/40 border border-rose-500/40 text-xs text-rose-200"><strong>Organism Not Found:</strong> ${escHtml(data.reason || data.notes || 'No organism detected.')}</div>`;
-          return;
-        }
-        renderPhotoCandidates(
-          [{ common: data.commonName || data.scientificName, sci: data.scientificName, conf: Math.round((data.confidence || 0.85) * 100) }],
-          `AI Vision (${activeModel})`
-        );
-      } catch {
-        refundCredits(3, 'Cloud Photo ID');
-        out.innerHTML = `<div class="p-4 rounded-2xl bg-rose-950/40 border border-rose-500/35 text-xs text-rose-200">Could not reach <code>/api/vision/identify</code>.</div>`;
+      const compressed = compressImageDataUrl(img, 1024, 0.78);
+      const res = await fetch(`${BACKEND_BASE}/api/vision/identify`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          imageBase64: compressed,
+          image: compressed,
+          subjectLock,
+          subject: subjectLock,
+          model: activeModel
+        })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(`HTTP ${res.status}: ${data.error || 'Vision request failed'}`);
+      const isFound = data.found !== false && (data.isOrganism !== false) && Boolean(data.scientificName || data.commonName);
+      if (!isFound) {
+        out.innerHTML = `<div class="p-5 rounded-2xl bg-rose-950/40 border border-rose-500/40 text-xs text-rose-200"><strong>Organism Not Found:</strong> ${escHtml(data.reason || data.notes || 'No organism detected.')}</div>`;
+        return;
       }
+      renderPhotoCandidates(
+        [{ common: data.commonName || data.scientificName, sci: data.scientificName, conf: Math.round((data.confidence || 0.85) * 100) }],
+        `AI Vision (${activeModel})`
+      );
+    } catch (err) {
+      refundCredits(3, 'Cloud Photo ID');
+      out.innerHTML = `<div class="p-4 rounded-2xl bg-rose-950/40 border border-rose-500/35 text-xs text-rose-200">Vision error: <code>${escHtml(err?.message || 'Could not reach /api/vision/identify')}</code>.</div>`;
     }
 
     // =========================================================================
