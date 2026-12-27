@@ -1088,6 +1088,7 @@ async function analyzeUploadedPhoto() {
       refundCredits(3, 'Cloud Photo ID');
       out.innerHTML = `<div class="p-4 rounded-2xl bg-rose-950/40 border border-rose-500/35 text-xs text-rose-200">Vision error: <code>${escHtml(err?.message || 'Could not reach /api/vision/identify')}</code>.</div>`;
     }
+  }
 
     // =========================================================================
     // 9. SEQUENCE LAB PRO (4 SEPARATE SPECIALIZED DATABASES)
