@@ -1,7 +1,7 @@
 // =========================================================================
     // 1. STATE, DEDICATED DATABASE REGISTRY & STRICT BIOLOGICAL ALIASES
     // =========================================================================
-    const BACKEND_BASE = ''; // Empty when served from same Vercel/Express domain
+    const BACKEND_BASE = 'https://tattva20-mfsf.vercel.app';
     let activeView = 'discover';
     let authMode = 'login';
     let searchMode = 'direct';
@@ -1012,45 +1012,47 @@
       });
     }
 async function analyzeUploadedPhoto() {
-  const img = document.getElementById('photo-preview');
-  const out = document.getElementById('photo-result');
-  const stage = document.getElementById('photo-stage');
-  if (!img || stage.classList.contains('hidden')) {
-    out.innerHTML = `<div class="p-4 rounded-2xl well-slate text-xs text-amber-200">Please upload or capture a photo first.</div>`;
-    return;
-  }
+      const img = document.getElementById('photo-preview');
+      const out = document.getElementById('photo-result');
+      const stage = document.getElementById('photo-stage');
+      if (!img || stage.classList.contains('hidden')) {
+        out.innerHTML = `<div class="p-4 rounded-2xl well-slate text-xs text-amber-200">Please upload or capture a photo first.</div>`;
+        return;
+      }
 
-  const subjectLock = document.getElementById('photo-subject-lock').value;
+      const subjectLock = document.getElementById('photo-subject-lock').value;
 
-  if (!BACKEND_BASE) {
-    out.innerHTML = `<div class="p-4 rounded-2xl well-slate text-xs text-amber-200">AI-only Visual ID requires a hosted backend exposing <code>POST /api/vision/identify</code>.</div>`;
-    return;
-  }
+      if (!chargeCredits(3, 'Cloud Photo ID')) return;
+      out.innerHTML = `<div class="p-4 rounded-2xl well-slate text-xs text-cyan-200">Identifying with AI (${escHtml(activeModel)})...</div>`;
 
-  if (!chargeCredits(3, 'Cloud Photo ID')) return;
-  out.innerHTML = `<div class="p-4 rounded-2xl well-slate text-xs text-cyan-200">Identifying with AI (${escHtml(activeModel)})...</div>`;
-
-  try {
-    const res = await fetch(`${BACKEND_BASE}/api/vision/identify`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ image: img.src, subject: subjectLock, model: activeModel })
-    });
-    if (!res.ok) throw new Error();
-    const data = await res.json();
-    if (!data.found) {
-      out.innerHTML = `<div class="p-5 rounded-2xl bg-rose-950/40 border border-rose-500/40 text-xs text-rose-200"><strong>Organism Not Found:</strong> ${escHtml(data.reason || 'No organism detected.')}</div>`;
-      return;
+      try {
+        const res = await fetch(`${BACKEND_BASE}/api/vision/identify`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            imageBase64: img.src,
+            image: img.src,
+            subjectLock,
+            subject: subjectLock,
+            model: activeModel
+          })
+        });
+        if (!res.ok) throw new Error();
+        const data = await res.json();
+        const isFound = data.found !== false && (data.isOrganism !== false) && Boolean(data.scientificName || data.commonName);
+        if (!isFound) {
+          out.innerHTML = `<div class="p-5 rounded-2xl bg-rose-950/40 border border-rose-500/40 text-xs text-rose-200"><strong>Organism Not Found:</strong> ${escHtml(data.reason || data.notes || 'No organism detected.')}</div>`;
+          return;
+        }
+        renderPhotoCandidates(
+          [{ common: data.commonName || data.scientificName, sci: data.scientificName, conf: Math.round((data.confidence || 0.85) * 100) }],
+          `AI Vision (${activeModel})`
+        );
+      } catch {
+        refundCredits(3, 'Cloud Photo ID');
+        out.innerHTML = `<div class="p-4 rounded-2xl bg-rose-950/40 border border-rose-500/35 text-xs text-rose-200">Could not reach <code>/api/vision/identify</code>.</div>`;
+      }
     }
-    renderPhotoCandidates(
-      [{ common: data.commonName || data.scientificName, sci: data.scientificName, conf: Math.round((data.confidence || 0.85) * 100) }],
-      `AI Vision (${activeModel})`
-    );
-  } catch {
-    refundCredits(3, 'Cloud Photo ID');
-    out.innerHTML = `<div class="p-4 rounded-2xl bg-rose-950/40 border border-rose-500/35 text-xs text-rose-200">Could not reach <code>/api/vision/identify</code>.</div>`;
-  }
-}
 
     // =========================================================================
     // 9. SEQUENCE LAB PRO (4 SEPARATE SPECIALIZED DATABASES)
@@ -1508,31 +1510,46 @@ async function analyzeUploadedPhoto() {
       box.insertAdjacentHTML('beforeend', `<div class="p-2.5 rounded-2xl bg-cyan-500/20 border border-cyan-400/30 text-cyan-50 ml-6">${escHtml(msg)}</div>`);
 
       if (/gc\s*content/i.test(msg)) {
-        box.insertAdjacentHTML('beforeend', `<div class="p-2.5 rounded-2xl well-slate text-slate-200 mr-6"><strong>GC Content</strong> is computed locally with 100% mathematical precision: <code>(G+C)/(A+T+G+C) &times; 100</code>. Open <strong>Sequence Lab</strong> to query MyGene.info, UniProtKB Swiss-Prot &amp; NCBI ClinVar together.</div>`);
+        box.insertAdjacentHTML('beforeend', `<div class="p-2.5 rounded-2xl well-slate text-slate-200 mr-6"><strong>GC Content</strong> is computed locally with 100% mathematical precision: <code>(G+C)/(A+T+G+C) × 100</code>. Open <strong>Sequence Lab</strong> to query MyGene.info, UniProtKB Swiss-Prot & NCBI ClinVar together.</div>`);
       } else {
-        const vs = msg.match(/([a-zA-Z.\s]+?)\s+(?:vs\.?|versus)\s+([a-zA-Z.\s]+)/i);
-        if (vs) {
-          const [a, b] = await Promise.all([resolveSingleOrganism(vs[1]), resolveSingleOrganism(vs[2])]);
-          if (a.found && b.found) {
-            box.insertAdjacentHTML('beforeend', `<div class="p-2.5 rounded-2xl well-slate text-slate-200 mr-6"><strong>${escHtml(a.commonName)}</strong> (<em>${escHtml(a.scientificName)}</em>, ${escHtml(a.taxonomy?.family || a.logicalKingdom.category)}) vs <strong>${escHtml(b.commonName)}</strong> (<em>${escHtml(b.scientificName)}</em>, ${escHtml(b.taxonomy?.family || b.logicalKingdom.category)}).</div>`);
-          } else {
-            box.insertAdjacentHTML('beforeend', `<div class="p-2.5 rounded-2xl well-slate text-slate-300 mr-6">Could not match both species for comparison. Try <em>Tiger vs Cheetah</em>.</div>`);
-          }
-        } else {
-          const subject = extractSubjectFromQuestion(msg);
-          const d = await resolveSingleOrganism(subject || msg);
-          const reply = d.found
-            ? (isSimpleQuestion(msg)
-                ? escHtml(answerSimpleQuestionLocally(msg, d))
-                : `<strong>${escHtml(d.commonName)}</strong> (<em>${escHtml(d.scientificName)}</em>)${d.iucnBadge ? ' &middot; ' + escHtml(d.iucnBadge.label) : ''}. ${escHtml(d.description.slice(0, 170))}...`)
-            : `No living organism matched "${escHtml(msg)}". Try <em>Rose</em>, <em>Cobra</em>, <em>King Cobra</em>, <em>Tiger</em>, or <em>Is rose a fruit?</em>`;
-          const formattedReply = reply
-             .replace(/\n/g, '<br>')
+        try {
+          const res = await fetch(`${BACKEND_BASE}/api/assistant/chat`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ message: msg, context: `Active view: ${activeView}` })
+          });
+          if (!res.ok) throw new Error();
+          const data = await res.json();
+          const aiReply = escHtml(data.reply || data.text || 'No response generated.')
+            .replace(/\n/g, '<br>')
             .replace(/\*\*(.+?)\*\*/g, '<strong class="text-white">$1</strong>')
             .replace(/\*(.+?)\*/g, '<em class="text-cyan-200">$1</em>');
-          box.insertAdjacentHTML('beforeend', d.found
-            ? `<div class="p-2.5 rounded-2xl well-slate text-slate-200 mr-6">${formattedReply} <button type="button" onclick="runQuery('${escJsAttr(d.scientificName)}')" class="text-cyan-300 underline ml-1">Open ${escHtml(d.commonName)}</button></div>`
-            : `<div class="p-2.5 rounded-2xl well-slate text-slate-300 mr-6">${formattedReply}</div>`);
+          box.insertAdjacentHTML('beforeend', `<div class="p-2.5 rounded-2xl well-slate text-slate-200 mr-6">${aiReply}</div>`);
+        } catch {
+          const vs = msg.match(/([a-zA-Z.\s]+?)\s+(?:vs\.?|versus)\s+([a-zA-Z.\s]+)/i);
+          if (vs) {
+            const [a, b] = await Promise.all([resolveSingleOrganism(vs[1]), resolveSingleOrganism(vs[2])]);
+            if (a.found && b.found) {
+              box.insertAdjacentHTML('beforeend', `<div class="p-2.5 rounded-2xl well-slate text-slate-200 mr-6"><strong>${escHtml(a.commonName)}</strong> (<em>${escHtml(a.scientificName)}</em>, ${escHtml(a.taxonomy?.family || a.logicalKingdom.category)}) vs <strong>${escHtml(b.commonName)}</strong> (<em>${escHtml(b.scientificName)}</em>, ${escHtml(b.taxonomy?.family || b.logicalKingdom.category)}).</div>`);
+            } else {
+              box.insertAdjacentHTML('beforeend', `<div class="p-2.5 rounded-2xl well-slate text-slate-300 mr-6">Could not match both species for comparison. Try <em>Tiger vs Cheetah</em>.</div>`);
+            }
+          } else {
+            const subject = extractSubjectFromQuestion(msg);
+            const d = await resolveSingleOrganism(subject || msg);
+            const reply = d.found
+              ? (isSimpleQuestion(msg)
+                  ? escHtml(answerSimpleQuestionLocally(msg, d))
+                  : `<strong>${escHtml(d.commonName)}</strong> (<em>${escHtml(d.scientificName)}</em>)${d.iucnBadge ? ' · ' + escHtml(d.iucnBadge.label) : ''}. ${escHtml(d.description.slice(0, 170))}...`)
+              : `No living organism matched "${escHtml(msg)}". Try <em>Rose</em>, <em>Cobra</em>, <em>King Cobra</em>, <em>Tiger</em>, or <em>Is rose a fruit?</em>`;
+            const formattedReply = reply
+              .replace(/\n/g, '<br>')
+              .replace(/\*\*(.+?)\*\*/g, '<strong class="text-white">$1</strong>')
+              .replace(/\*(.+?)\*/g, '<em class="text-cyan-200">$1</em>');
+            box.insertAdjacentHTML('beforeend', d.found
+              ? `<div class="p-2.5 rounded-2xl well-slate text-slate-200 mr-6">${formattedReply} <button type="button" onclick="runQuery('${escJsAttr(d.scientificName)}')" class="text-cyan-300 underline ml-1">Open ${escHtml(d.commonName)}</button></div>`
+              : `<div class="p-2.5 rounded-2xl well-slate text-slate-300 mr-6">${formattedReply}</div>`);
+          }
         }
       }
       box.scrollTop = box.scrollHeight;
