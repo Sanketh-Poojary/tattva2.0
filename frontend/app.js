@@ -26,7 +26,7 @@ window.fetch = (url, opts = {}) => {
     let compareSlots = { 1: null, 2: null };
     let lastSequenceReport = null;
     let serverAiReady = false;
-    let activeModel = 'gemini-2.5-flash-lite';
+    let activeModel = 'gemini-3.5-flash-lite';
     let newsLoaded = false;
     let activeMap = null;
     let cameraStream = null;
@@ -319,7 +319,7 @@ window.fetch = (url, opts = {}) => {
         if (!res.ok) return;
         const data = await res.json();
         const reported = String(data?.defaultModel || '');
-        activeModel = /pro/i.test(reported) ? 'gemini-2.5-flash-lite' : (reported || 'gemini-2.5-flash-lite');
+        activeModel = /pro/i.test(reported) ? 'gemini-3.5-flash-lite' : (reported || 'gemini-3.5-flash-lite');
         serverAiReady = Boolean(data?.hasServerGeminiKey);
         const pill = document.getElementById('ai-engine-pill');
         const chatSub = document.getElementById('chat-sub-status');
