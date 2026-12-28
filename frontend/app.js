@@ -1,44 +1,26 @@
-
+// =========================================================================
     // 1. STATE, DEDICATED DATABASE REGISTRY & STRICT BIOLOGICAL ALIASES
     // =========================================================================
-    const BACKEND_BASE = 'https://tattva20-mfsf-1dx38yvlk-sanketh-poojarys-projects.vercel.app'.replace(/\/+$/, '');
+    const BACKEND_BASE = 'https://tattva20-mfsf.vercel.app';
     let activeView = 'discover';
     let authMode = 'login';
     let searchMode = 'direct';
     let newsSource = 'epmc'; // 'epmc' | 'crossref'
     let lastNewsTopic = 'biodiversity genomics microbiology';
-
-    function safeStorageGet(key, fallback = '') {
-      try { return localStorage.getItem(key) ?? fallback; } catch { return fallback; }
-    }
-    function safeStorageSet(key, val) {
-      try { localStorage.setItem(key, val); } catch { /* ignore storage quota/privacy errors */ }
-    }
-    function safeStorageRemove(key) {
-      try { localStorage.removeItem(key); } catch { /* ignore */ }
-    }
     function readList(key) {
-      try {
-        const v = JSON.parse(safeStorageGet(key, '[]') || '[]');
-        return Array.isArray(v) ? v : [];
-      } catch {
-        return [];
-      }
+      try { const v = JSON.parse(localStorage.getItem(key) || '[]'); return Array.isArray(v) ? v : []; }
+      catch { return []; }
     }
-
     let querySeq = 0;
-    const nativeFetch = window.fetch.bind(window);
-    window.fetch = (url, opts = {}) => {
-      const u = String(url);
-      const isApi = u.startsWith('/api/') || (BACKEND_BASE && u.startsWith(BACKEND_BASE));
-      const canTimeout = typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function';
-      return (!opts.signal && isApi && canTimeout)
-        ? nativeFetch(url, { ...opts, signal: AbortSignal.timeout(25000) })
-        : nativeFetch(url, opts);
-    };
-
-    const storedCredits = Number(safeStorageGet('tattva_credits', '25'));
-    let credits = Number.isFinite(storedCredits) ? storedCredits : 25;
+   const nativeFetch = window.fetch.bind(window);
+window.fetch = (url, opts = {}) => {
+  const u = String(url);
+  const isApi = u.startsWith('/api/') || u.startsWith(BACKEND_BASE);
+  return (!opts.signal && isApi && AbortSignal.timeout)
+    ? nativeFetch(url, { ...opts, signal: AbortSignal.timeout(25000) })
+    : nativeFetch(url, opts);
+};
+    let credits = Number(localStorage.getItem('tattva_credits') || '25') || 0;
     let creditLedger = readList('tattva_ledger');
     let notebook = readList('tattva_notebook_v4');
     let compareSlots = { 1: null, 2: null };
@@ -52,7 +34,6 @@
     let cocoModel = null;
     let mobileNetModel = null;
     const aiCache = new Map();
-    const bioChatHistory = [];
 
     // Dedicated authoritative database per feature
     const DEDICATED_DATABASES = [
@@ -188,26 +169,14 @@
     // 2. UTILITIES & CREDITS LEDGER
     // =========================================================================
     function escHtml(s) {
-      return String(s ?? '')
-        .replace(/&/g, '&')
-        .replace(/</g, '<')
-        .replace(/>/g, '>')
-        .replace(/"/g, '"')
-        .replace(/'/g, ''');
+      return String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
     }
-
     function escJsAttr(s) {
-      return String(s ?? '')
-        .replace(/\\/g, '\\\\')
-        .replace(/'/g, "\\'")
-        .replace(/"/g, '"')
-        .replace(/\r?\n/g, ' ');
+      return String(s ?? '').replace(/\\/g,'\\\\').replace(/'/g,"\\'").replace(/\r?\n/g,' ');
     }
-
     function stripHtml(h) {
-      return String(h || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+      return String(h || '').replace(/<[^>]*>/g,' ').replace(/\s+/g,' ').trim();
     }
-
     function showToast(msg) {
       const t = document.getElementById('toast');
       if (!t) return;
@@ -216,13 +185,12 @@
       clearTimeout(window._toastT);
       window._toastT = setTimeout(() => t.classList.add('hidden'), 2800);
     }
-
     function updateCreditsUI() {
       const b = document.getElementById('credits-badge');
       const m = document.getElementById('credits-modal-balance');
       if (b) b.textContent = credits;
       if (m) m.textContent = credits;
-      safeStorageSet('tattva_credits', String(credits));
+      localStorage.setItem('tattva_credits', String(credits));
       const list = document.getElementById('credits-ledger-list');
       if (list) {
         list.innerHTML = creditLedger.length
@@ -230,22 +198,20 @@
           : `<p class="text-slate-500 text-center py-2">No credit deductions yet.</p>`;
       }
     }
-
     function chargeCredits(cost, action) {
       if (cost <= 0) return true;
       if (credits < cost) { showToast('Not enough credits remaining.'); return false; }
       credits -= cost;
       creditLedger.unshift({ action, delta: -cost, ts: Date.now() });
-      safeStorageSet('tattva_ledger', JSON.stringify(creditLedger.slice(0, 30)));
+      localStorage.setItem('tattva_ledger', JSON.stringify(creditLedger.slice(0, 30)));
       updateCreditsUI();
       return true;
     }
-
     function refundCredits(cost, action) {
       if (cost <= 0) return;
       credits += cost;
       creditLedger.unshift({ action: action + ' (refund)', delta: +cost, ts: Date.now() });
-      safeStorageSet('tattva_ledger', JSON.stringify(creditLedger.slice(0, 30)));
+      localStorage.setItem('tattva_ledger', JSON.stringify(creditLedger.slice(0, 30)));
       updateCreditsUI();
     }
 
@@ -267,23 +233,89 @@
           <span id="db-status-${d.id}" class="px-2.5 py-1 rounded-full text-[10px] font-mono bg-slate-800 text-slate-300">Ready</span>
         </div>`).join('');
     }
-
     function openDbMatrixModal() {
       renderDbMatrix();
       document.getElementById('db-matrix-modal')?.classList.remove('hidden');
     }
-
     function closeDbMatrixModal() {
       document.getElementById('db-matrix-modal')?.classList.add('hidden');
     }
-
     async function pingAllDatabases() {
       showToast('Pinging all 10 dedicated scientific databases...');
       await Promise.all(DEDICATED_DATABASES.map(async d => {
-        const el = document.getElementById(`db-status-${d.id}`); if (el) { el.textContent = 'Checking...'; el.className = 'px-2.5 py-1 rounded-full text-[10px] font-mono bg-cyan-500/15 text-cyan-200'; } const t0 = performance.now(); try { const res = await fetch(d.ping); const ms = Math.round(performance.now() - t0); if (res.ok && el) { el.textContent = `Online · ${ms}ms`;
+        const el = document.getElementById(`db-status-${d.id}`);
+        if (el) { el.textContent = 'Checking...'; el.className = 'px-2.5 py-1 rounded-full text-[10px] font-mono bg-cyan-500/15 text-cyan-200'; }
+        const t0 = performance.now();
+        try {
+          const res = await fetch(d.ping);
+          const ms = Math.round(performance.now() - t0);
+          if (res.ok && el) {
+            el.textContent = `Online · ${ms}ms`;
             el.className = 'px-2.5 py-1 rounded-full text-[10px] font-mono bg-emerald-500/20 text-emerald-300 border border-emerald-400/35';
           } else if (el) {
-            el.textContent = `HTTP ${res.status}`; el.className = 'px-2.5 py-1 rounded-full text-[10px] font-mono bg-amber-500/20 text-amber-300'; } } catch { if (el) { el.textContent = 'Blocked/Offline'; el.className = 'px-2.5 py-1 rounded-full text-[10px] font-mono bg-rose-500/20 text-rose-300'; } } })); }  // ========================================================================= // 4. AUTH GATE & CLOUD HEALTH (NO GEMINI PRO) // ========================================================================= function switchAuthTab(mode) { authMode = mode; const loginBtn = document.getElementById('auth-tab-login'); const regBtn = document.getElementById('auth-tab-register'); const subBtn = document.getElementById('auth-submit-btn'); if (mode === 'login') { if (loginBtn) loginBtn.className = 'py-2 rounded-full text-xs font-bold bg-cyan-500/20 text-cyan-200 border border-cyan-400/35'; if (regBtn) regBtn.className = 'py-2 rounded-full text-xs font-semibold text-slate-400 hover:text-white'; if (subBtn) subBtn.textContent = 'Sign In'; } else { if (regBtn) regBtn.className = 'py-2 rounded-full text-xs font-bold bg-cyan-500/20 text-cyan-200 border border-cyan-400/35'; if (loginBtn) loginBtn.className = 'py-2 rounded-full text-xs font-semibold text-slate-400 hover:text-white'; if (subBtn) subBtn.textContent = 'Create Account'; } }  function enterApp(email) { safeStorageSet('tattva_user_email', email \vert{}\vert{} 'demo@tattva.bio'); document.getElementById('auth-gate')?.classList.add('hidden'); document.getElementById('app-shell')?.classList.remove('hidden'); document.getElementById('chat-fab')?.classList.remove('hidden'); renderNotebook(); renderMicrobeCatalog('All'); updateCreditsUI(); detectBackendHealth(); }  function handleAuthSubmit(e) { if (e && typeof e.preventDefault === 'function') e.preventDefault(); const email = document.getElementById('auth-email')?.value.trim() \vert{}\vert{} ''; if (!email) return; enterApp(email); showToast(authMode === 'register' ? 'Account created — 25 credits ready.' : 'Signed in to Tattva.'); }  function demoSignIn() { enterApp('demo@tattva.bio'); showToast('Signed in as Demo User (25 free credits).'); }  function logoutUser() { stopCamera(); safeStorageRemove('tattva_user_email'); document.getElementById('app-shell')?.classList.add('hidden'); document.getElementById('chat-fab')?.classList.add('hidden'); document.getElementById('auth-gate')?.classList.remove('hidden'); toggleChatWidget(false); }  async function detectBackendHealth() { if (!BACKEND_BASE) return; try { const res = await fetch(`${BACKEND_BASE}/api/health`);
+            el.textContent = `HTTP ${res.status}`;
+            el.className = 'px-2.5 py-1 rounded-full text-[10px] font-mono bg-amber-500/20 text-amber-300';
+          }
+        } catch {
+          if (el) {
+            el.textContent = 'Blocked/Offline';
+            el.className = 'px-2.5 py-1 rounded-full text-[10px] font-mono bg-rose-500/20 text-rose-300';
+          }
+        }
+      }));
+    }
+
+    // =========================================================================
+    // 4. AUTH GATE & CLOUD HEALTH (NO GEMINI PRO)
+    // =========================================================================
+    function switchAuthTab(mode) {
+      authMode = mode;
+      const loginBtn = document.getElementById('auth-tab-login');
+      const regBtn = document.getElementById('auth-tab-register');
+      const subBtn = document.getElementById('auth-submit-btn');
+      if (mode === 'login') {
+        loginBtn.className = 'py-2 rounded-full text-xs font-bold bg-cyan-500/20 text-cyan-200 border border-cyan-400/35';
+        regBtn.className = 'py-2 rounded-full text-xs font-semibold text-slate-400 hover:text-white';
+        subBtn.textContent = 'Sign In';
+      } else {
+        regBtn.className = 'py-2 rounded-full text-xs font-bold bg-cyan-500/20 text-cyan-200 border border-cyan-400/35';
+        loginBtn.className = 'py-2 rounded-full text-xs font-semibold text-slate-400 hover:text-white';
+        subBtn.textContent = 'Create Account';
+      }
+    }
+    function enterApp(email) {
+      localStorage.setItem('tattva_user_email', email || 'demo@tattva.bio');
+      document.getElementById('auth-gate').classList.add('hidden');
+      document.getElementById('app-shell').classList.remove('hidden');
+      document.getElementById('chat-fab').classList.remove('hidden');
+      renderNotebook();
+      renderMicrobeCatalog('All');
+      updateCreditsUI();
+      detectBackendHealth();
+    }
+    function handleAuthSubmit(e) {
+      e.preventDefault();
+      const email = document.getElementById('auth-email').value.trim();
+      if (!email) return;
+      enterApp(email);
+      showToast(authMode === 'register' ? 'Account created — 25 credits ready.' : 'Signed in to Tattva.');
+    }
+    function demoSignIn() {
+      enterApp('demo@tattva.bio');
+      showToast('Signed in as Demo User (25 free credits).');
+    }
+    function logoutUser() {
+      stopCamera();
+      localStorage.removeItem('tattva_user_email');
+      document.getElementById('app-shell').classList.add('hidden');
+      document.getElementById('chat-fab').classList.add('hidden');
+      document.getElementById('auth-gate').classList.remove('hidden');
+      toggleChatWidget(false);
+    }
+    async function detectBackendHealth() {
+      if (!BACKEND_BASE) return;
+      try {
+        const res = await fetch(`${BACKEND_BASE}/api/health`);
         if (!res.ok) return;
         const data = await res.json();
         const reported = String(data?.defaultModel || '');
@@ -295,7 +327,7 @@
           pill.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-400"></span>10 Dedicated Databases + Cloud AI (${escHtml(activeModel)})`;
         }
         if (chatSub && serverAiReady) {
-          chatSub.textContent = `Cloud AI (${activeModel}) · Thinking Enabled`;
+          chatSub.textContent = `Cloud AI (${activeModel}) · 2 credits/query`;
         }
       } catch {
         serverAiReady = false;
@@ -308,18 +340,14 @@
     function switchView(view) {
       activeView = view;
       if (view !== 'photo') stopCamera();
-      ['discover', 'photo', 'sequence', 'microbes', 'news', 'about'].forEach(v => {
-        document.getElementById(`view-${v}`)?.classList.toggle('hidden', v !== view); const btn = document.getElementById(`nav-${v}`);
-        if (btn) {
-          btn.className = v === view
-            ? 'px-3.5 py-1.5 rounded-full text-xs font-bold bg-cyan-500/20 text-cyan-200'
-            : 'px-3.5 py-1.5 rounded-full text-xs font-semibold text-slate-400 hover:text-white';
-        }
+      ['discover','photo','sequence','microbes','news','about'].forEach(v => {
+        document.getElementById(`view-${v}`)?.classList.toggle('hidden', v !== view);
+        const btn = document.getElementById(`nav-${v}`);
+        if (btn) btn.className = v === view
+          ? 'px-3.5 py-1.5 rounded-full text-xs font-bold bg-cyan-500/20 text-cyan-200'
+          : 'px-3.5 py-1.5 rounded-full text-xs font-semibold text-slate-400 hover:text-white';
       });
-      if (view === 'news' && !newsLoaded) {
-        newsLoaded = true;
-        loadDailyNews();
-      }
+      if (view === 'news' && !newsLoaded) { newsLoaded = true; loadDailyNews(); }
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
 
@@ -330,33 +358,25 @@
       const inp = document.getElementById('search-input');
       const hint = document.getElementById('search-mode-hint');
       if (searchMode === 'ai') {
-        if (btn) {
-          btn.textContent = 'AI Mode';
-          btn.className = 'px-3.5 py-2 rounded-full text-xs font-bold bg-emerald-500/25 border border-emerald-400/50 text-emerald-200 shrink-0 transition';
-        }
-        if (sub) sub.textContent = 'Ask AI';
-        if (inp) inp.placeholder = 'Ask a biological question (e.g. Compare Tiger vs Cheetah, Why is King Cobra venomous?)...';
-        if (hint) {
-          hint.innerHTML = serverAiReady
-            ? `AI Mode (${escHtml(activeModel)}): <strong>2 credits</strong> per new question · Grounded in dedicated scientific databases.`
-            : `AI Mode (Multi-Database Synthesis): <strong>0 credits</strong> · Supports side-by-side <em>X vs Y</em> comparisons & literature citations.`;
-        }
+        btn.textContent = 'AI Mode';
+        btn.className = 'px-3.5 py-2 rounded-full text-xs font-bold bg-emerald-500/25 border border-emerald-400/50 text-emerald-200 shrink-0 transition';
+        sub.textContent = 'Ask AI';
+        inp.placeholder = 'Ask a biological question (e.g. Compare Tiger vs Cheetah, Why is King Cobra venomous?)...';
+        hint.innerHTML = serverAiReady
+          ? `AI Mode (${escHtml(activeModel)}): <strong>2 credits</strong> per new question &middot; Grounded in dedicated scientific databases.`
+          : `AI Mode (Multi-Database Synthesis): <strong>0 credits</strong> &middot; Supports side-by-side <em>X vs Y</em> comparisons &amp; literature citations.`;
       } else {
-        if (btn) {
-          btn.textContent = 'Direct';
-          btn.className = 'px-3.5 py-2 rounded-full text-xs font-bold well-slate text-cyan-200 hover:border-cyan-400/50 shrink-0 transition';
-        }
-        if (sub) sub.textContent = 'Search';
-        if (inp) inp.placeholder = 'Search species (e.g. Cobra, Tiger, King Cobra, Ginkgo biloba, E. coli)...';
-        if (hint) {
-          hint.innerHTML = 'Direct Species Search: <strong>0 credits</strong> · Toggle <strong>Direct / AI Mode</strong> for natural-language comparisons.';
-        }
+        btn.textContent = 'Direct';
+        btn.className = 'px-3.5 py-2 rounded-full text-xs font-bold well-slate text-cyan-200 hover:border-cyan-400/50 shrink-0 transition';
+        sub.textContent = 'Search';
+        inp.placeholder = 'Search species (e.g. Cobra, Tiger, King Cobra, Ginkgo biloba, E. coli)...';
+        hint.innerHTML = 'Direct Species Search: <strong>0 credits</strong> &middot; Toggle <strong>Direct / AI Mode</strong> for natural-language comparisons.';
       }
     }
 
     function handleMainSearch(e) {
-      if (e && typeof e.preventDefault === 'function') e.preventDefault();
-      const q = document.getElementById('search-input')?.value.trim() || '';
+      e.preventDefault();
+      const q = document.getElementById('search-input').value.trim();
       if (!q) return;
       if (searchMode === 'ai') askAiMode(q);
       else runQuery(q);
@@ -409,7 +429,7 @@
         } else if (tWords.length >= 2) {
           const allMatch = tWords.every(w => name.split(/\s+/).includes(w));
           if (allMatch) score += 1400;
-          else score -= 4000;
+          else score -= 4000; // Disqualifies Cheetah when searching Panthera tigris!
         } else {
           if (common === qLow) score += 1800;
           else if (name === qLow) score += 1700;
@@ -431,13 +451,14 @@
 
     function isBiologicalWikiSummary(wiki) {
       if (!wiki || !wiki.extract || wiki.type === 'disambiguation') return false;
-      const text = `${wiki.description \vert{}\vert{} ''}${wiki.extract || ''}`.toLowerCase();
+      const text = `${wiki.description || ''} ${wiki.extract || ''}`.toLowerCase();
       if (/\b(aircraft|fighter|automobile|ford mustang|car|engine|film|movie|video game|band|album|song|character|comic|weapon|missile|rocket|corporation|company|roller coaster)\b/.test(text)) {
         return false;
       }
       return /\b(species|genus|family|order|phylum|kingdom|organism|animal|mammal|reptile|snake|bird|fish|insect|plant|tree|flower|flowering|shrub|fungus|bacterium|bacteria|archaeon|virus|microorganism|native to|habitat|venomous|carnivore|herbivore|flora|fauna)\b/.test(text);
     }
 
+    // Always prefer a clean, human-readable common name first over a raw Latin binomial
     function preferCommonName(rawQuery, inatCommon, wikiTitle, finalSci) {
       const qClean = String(rawQuery || '').trim();
       const qLow = qClean.toLowerCase();
@@ -448,6 +469,7 @@
       return inatCommon ? titleCase(inatCommon) : finalSci;
     }
 
+    // Detect simple natural-language questions (e.g. "is rose a fruit?", "what does a tiger eat?")
     function isSimpleQuestion(q) {
       const s = String(q || '').trim().toLowerCase();
       return /^(is|are|can|do|does|did|what|why|how|where|when|which|who|tell me|explain)\b/.test(s) || s.includes('?');
@@ -472,10 +494,33 @@
       const sentences = String(record.description || '').split(/(?<=[.!?])\s+(?=[A-Z])/);
       const find = re => sentences.find(x => re.test(x));
       const say = (verdict, ...why) => `**${verdict}**\nWhy:\n${why.filter(Boolean).map(w => '• ' + w).join('\n')}`;
-      const unknown = what => say("I can't tell from the data I have.", `The summary and taxonomy for ${name} don't state ${what}.`, 'Missing information is not a yes or a no.');  const groups = { mammal: ['class', /^mammalia$/i], bird: ['class', /^aves$/i], amphibian: ['class', /^amphibia$/i], reptile: ['class', /^(reptilia\vert{}squamata\vert{}testudines\vert{}crocodylia)$/i], insect: ['class', /^insecta$/i], fish: ['class', /^(actinopterygii\vert{}actinopteri\vert{}teleostei\vert{}elasmobranchii\vert{}chondrichthyes\vert{}holocephali)$/i], spider: ['order', /^araneae$/i], animal: ['kingdom', /^(animalia\vert{}metazoa)$/i], plant: ['kingdom', /^plantae$/i], fungus: ['kingdom', /^fungi$/i], bacterium: ['kingdom', /^bacteria$/i], bacteria: ['kingdom', /^bacteria$/i] }; const g = q.match(/^(?:is\vert{}are)\b.*\b(?:a\vert{}an)\s+(mammal\vert{}bird\vert{}amphibian\vert{}reptile\vert{}insect\vert{}fish\vert{}spider\vert{}animal\vert{}plant\vert{}fungus\vert{}bacterium\vert{}bacteria)\b/); if (g) { const [rank, pattern] = groups[g[1]]; const value = tax[rank]; if (!value) return unknown('its ' + rank); const yes = pattern.test(value); return say(`${yes ? 'Yes' : 'No'}, ${name} is${yes ? '' : 'not '}classed as: ${g[1]}.`, `Its ${rank} in the taxonomy is ${value}.`); }  if (/\bfruit\b/.test(q)) { const clue = find(/\b(fruits?\vert{}berry\vert{}berries\vert{}drupes?\vert{}pomes?\vert{}hips?)\b/i); return say(`${name} is an organism, not a fruit itself.`, `It belongs to kingdom ${tax.kingdom || record.logicalKingdom.category}.`,
+      const unknown = what => say('I can\'t tell from the data I have.', `The summary and taxonomy for ${name} don't state ${what}.`, 'Missing information is not a yes or a no.');
+
+      // 1. Group membership: decided by taxonomy, not by words in the description
+      const groups = {
+        mammal: ['class', /^mammalia$/i], bird: ['class', /^aves$/i], amphibian: ['class', /^amphibia$/i],
+        reptile: ['class', /^(reptilia|squamata|testudines|crocodylia)$/i], insect: ['class', /^insecta$/i],
+        fish: ['class', /^(actinopterygii|actinopteri|teleostei|elasmobranchii|chondrichthyes|holocephali)$/i],
+        spider: ['order', /^araneae$/i], animal: ['kingdom', /^(animalia|metazoa)$/i], plant: ['kingdom', /^plantae$/i],
+        fungus: ['kingdom', /^fungi$/i], bacterium: ['kingdom', /^bacteria$/i], bacteria: ['kingdom', /^bacteria$/i]
+      };
+      const g = q.match(/^(?:is|are)\b.*\b(?:a|an)\s+(mammal|bird|amphibian|reptile|insect|fish|spider|animal|plant|fungus|bacterium|bacteria)\b/);
+      if (g) {
+        const [rank, pattern] = groups[g[1]];
+        const value = tax[rank];
+        if (!value) return unknown('its ' + rank);
+        const yes = pattern.test(value);
+        return say(`${yes ? 'Yes' : 'No'}, ${name} is ${yes ? '' : 'not '}classed as: ${g[1]}.`, `Its ${rank} in the taxonomy is ${value}.`);
+      }
+
+      // 2. Organism versus the part it produces
+      if (/\bfruit\b/.test(q)) {
+        const clue = find(/\b(fruits?|berry|berries|drupes?|pomes?|hips?)\b/i);
+        return say(`${name} is an organism, not a fruit itself.`, `It belongs to kingdom ${tax.kingdom || record.logicalKingdom.category}.`,
           clue ? 'It is linked to a fruit: ' + clue : 'The summary does not say whether it produces one.');
       }
 
+      // 3. Safety: check denials first, never assume "safe"
       if (/\b(venomous|poisonous|toxic|dangerous|edible)\b/.test(q)) {
         const word = q.match(/\b(venomous|poisonous|toxic|dangerous|edible)\b/)[1];
         const re = word === 'poisonous' || word === 'toxic' ? /\b(poisonous|toxic)\b/i : new RegExp('\\b' + word + '\\b', 'i');
@@ -485,19 +530,21 @@
         return say(denied ? 'The evidence includes a denial, so read it carefully.' : `The summary describes it as ${word}.`, clue, 'Check with an expert before handling or eating anything.');
       }
 
+      // 4. Conservation status comes from the IUCN record
       if (/\b(endangered|extinct|threatened|conservation)\b/.test(q)) {
         return record.iucnBadge ? say('Status: ' + record.iucnBadge.label, 'Taken from the IUCN status on its record.') : unknown('its conservation status');
       }
 
+      // 5. Other questions: answer only with a sentence that addresses them
       const topic = /\b(eat|eats|diet|food)\b/.test(q) ? /\b(carnivor\w*|herbivor\w*|omnivor\w*|prey\w*|feed\w*|eats?|diet\w*)\b/i
         : /\b(where|live|lives|habitat|native|found)\b/.test(q) ? /\b(native|found|habitat|lives?|distributed|occurs?|inhabits?)\b/i : null;
       if (topic) {
         const clue = find(topic);
         return clue ? say(clue, 'Quoted from the species summary.') : unknown('that');
       }
-      const skip = new Set(['what', 'does', 'this', 'that', 'have', 'with', 'about', 'tell', 'explain', 'which', 'when', ...name.toLowerCase().split(' ')]);
+      const skip = new Set(['what','does','this','that','have','with','about','tell','explain','which','when', ...name.toLowerCase().split(' ')]);
       const words = (q.match(/[a-z]{4,}/g) || []).filter(w => !skip.has(w) && !skip.has(w.replace(/s$/, '')));
-      if (/^(tell me|explain|what is|what are)\b/.test(q) && !words.length) return `**${name}**:${record.description}`;
+      if (/^(tell me|explain|what is|what are)\b/.test(q) && !words.length) return `**${name}**: ${record.description}`;
       const clue = sentences.find(x => words.some(w => x.toLowerCase().includes(w)));
       return clue ? say('Closest evidence, which may not fully answer you:', clue) : unknown('an answer to that');
     }
@@ -510,8 +557,10 @@
       const mapped = COMMON_ALIASES[qLower] || q;
 
       try {
+        // Dedicated Database 1 (GBIF Backbone) + Dedicated Database 2 (iNaturalist Taxa)
         const [gbifRes, inatRes] = await Promise.all([
-          fetch(`https://api.gbif.org/v1/species/match?name=${encodeURIComponent(mapped)}`).then(r => r.ok ? r.json() : null).catch(() => null), fetch(`https://api.inaturalist.org/v1/taxa?q=${encodeURIComponent(mapped)}&per_page=15`).then(r => r.ok ? r.json() : null).catch(() => null)
+          fetch(`https://api.gbif.org/v1/species/match?name=${encodeURIComponent(mapped)}`).then(r => r.ok ? r.json() : null).catch(() => null),
+          fetch(`https://api.inaturalist.org/v1/taxa?q=${encodeURIComponent(mapped)}&per_page=15`).then(r => r.ok ? r.json() : null).catch(() => null)
         ]);
 
         const validGbif = gbifRes && (gbifRes.matchType === 'EXACT' || (gbifRes.matchType === 'FUZZY' && (gbifRes.confidence || 0) >= 90)) && gbifRes.kingdom;
@@ -519,7 +568,15 @@
 
         let taxon = pickBestInatTaxon(inatRes?.results, gbifSci, q);
         if (!taxon && validGbif && gbifSci.toLowerCase() !== mapped.toLowerCase()) {
-          const inatExact = await fetch(`https://api.inaturalist.org/v1/taxa?q=${encodeURIComponent(gbifSci)}&per_page=10`).then(r => r.ok ? r.json() : null).catch(() => null); taxon = pickBestInatTaxon(inatExact?.results, gbifSci, q); }  const canonicalSci = taxon?.name \vert{}\vert{} (validGbif ? gbifSci : null);  const ncbiQuery = canonicalSci \vert{}\vert{} mapped; const ncbiRes = await fetch(`https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi?db=taxonomy&term=${encodeURIComponent(ncbiQuery + '[Scientific Name] OR ' + ncbiQuery)}&retmode=json`)
+          const inatExact = await fetch(`https://api.inaturalist.org/v1/taxa?q=${encodeURIComponent(gbifSci)}&per_page=10`).then(r => r.ok ? r.json() : null).catch(() => null);
+          taxon = pickBestInatTaxon(inatExact?.results, gbifSci, q);
+        }
+
+        const canonicalSci = taxon?.name || (validGbif ? gbifSci : null);
+
+        // Dedicated Database 3 (NCBI Taxonomy)
+        const ncbiQuery = canonicalSci || mapped;
+        const ncbiRes = await fetch(`https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi?db=taxonomy&term=${encodeURIComponent(ncbiQuery + '[Scientific Name] OR ' + ncbiQuery)}&retmode=json`)
           .then(r => r.ok ? r.json() : null).catch(() => null);
         const ncbiTaxId = ncbiRes?.esearchresult?.idlist?.[0] || null;
 
@@ -528,10 +585,18 @@
 
         const finalSci = canonicalSci || mapped;
 
+        // Parallel enrichment from separate specialized databases:
+        // Dedicated Database 4 (Catalogue of Life ChecklistBank), Dedicated Database 5 (iNaturalist Full IUCN),
+        // Dedicated Database 6 (Wikipedia Bio-Filtered Summary), Dedicated Database 7 (Europe PMC Literature)
         const [colRes, inatDetailRes, wikiRes, papersRes] = await Promise.all([
-          fetch(`https://api.checklistbank.org/dataset/3LR/nameusage/search?q=${encodeURIComponent(finalSci)}&limit=5`) .then(r => r.ok ? r.json() : null).catch(() => null), taxon?.id ? fetch(`https://api.inaturalist.org/v1/taxa/${taxon.id}`).then(r => r.ok ? r.json() : null).catch(() => null)
+          fetch(`https://api.checklistbank.org/dataset/3LR/nameusage/search?q=${encodeURIComponent(finalSci)}&limit=5`)
+            .then(r => r.ok ? r.json() : null).catch(() => null),
+          taxon?.id
+            ? fetch(`https://api.inaturalist.org/v1/taxa/${taxon.id}`).then(r => r.ok ? r.json() : null).catch(() => null)
             : Promise.resolve(null),
-          fetch(`https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(finalSci.replace(/\s+/g, '_'))}`) .then(r => r.ok ? r.json() : null).catch(() => null), fetch(`https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=${encodeURIComponent('TITLE:"' + finalSci + '"')}&format=json&pageSize=3`)
+          fetch(`https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(finalSci.replace(/\s+/g, '_'))}`)
+            .then(r => r.ok ? r.json() : null).catch(() => null),
+          fetch(`https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=${encodeURIComponent('TITLE:"' + finalSci + '"')}&format=json&pageSize=3`)
             .then(r => r.ok ? r.json() : null).catch(() => null)
         ]);
 
@@ -593,7 +658,7 @@
 
       activeMap = L.map(mapEl, { scrollWheelZoom: false }).setView([20, 15], 2);
       L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-        attribution: '© OpenStreetMap contributors · GBIF',
+        attribution: '&copy; OpenStreetMap contributors &middot; GBIF',
         maxZoom: 18
       }).addTo(activeMap);
 
@@ -603,7 +668,20 @@
       }
 
       try {
-        const res = await fetch(`https://api.gbif.org/v1/occurrence/search?taxonKey=${encodeURIComponent(gbifKey)}&hasCoordinate=true&limit=80`); if (!res.ok) throw new Error(); const data = await res.json(); const pts = (data.results \vert{}\vert{} []).filter(p => typeof p.decimalLatitude === 'number' && typeof p.decimalLongitude === 'number'); if (!pts.length) { if (statusEl) statusEl.textContent = 'Global distribution indexed in GBIF (0 georeferenced points in recent sample).'; return; } const bounds = []; pts.forEach(p => { bounds.push([p.decimalLatitude, p.decimalLongitude]); L.circleMarker([p.decimalLatitude, p.decimalLongitude], { radius: 5, color: '#22d3ee', fillColor: '#10b981', fillOpacity: 0.78, weight: 1 }).bindPopup(`<strong>${escHtml(scientificName)}</strong><br/>${escHtml(p.country \vert{}\vert{} p.locality \vert{}\vert{} 'GBIF Occurrence')}${p.year ? ' (' + p.year + ')' : ''}`).addTo(activeMap);
+        const res = await fetch(`https://api.gbif.org/v1/occurrence/search?taxonKey=${encodeURIComponent(gbifKey)}&hasCoordinate=true&limit=80`);
+        if (!res.ok) throw new Error();
+        const data = await res.json();
+        const pts = (data.results || []).filter(p => typeof p.decimalLatitude === 'number' && typeof p.decimalLongitude === 'number');
+        if (!pts.length) {
+          if (statusEl) statusEl.textContent = 'Global distribution indexed in GBIF (0 georeferenced points in recent sample).';
+          return;
+        }
+        const bounds = [];
+        pts.forEach(p => {
+          bounds.push([p.decimalLatitude, p.decimalLongitude]);
+          L.circleMarker([p.decimalLatitude, p.decimalLongitude], {
+            radius: 5, color: '#22d3ee', fillColor: '#10b981', fillOpacity: 0.78, weight: 1
+          }).bindPopup(`<strong>${escHtml(scientificName)}</strong><br/>${escHtml(p.country || p.locality || 'GBIF Occurrence')}${p.year ? ' (' + p.year + ')' : ''}`).addTo(activeMap);
         });
         if (bounds.length > 1) activeMap.fitBounds(bounds, { padding: [24, 24], maxZoom: 6 });
         if (statusEl) statusEl.textContent = `GBIF Occurrence DB: ${pts.length} verified georeferenced sightings.`;
@@ -616,23 +694,21 @@
       const q = (rawQuery || '').trim();
       if (!q) return;
       if (activeView !== 'discover') switchView('discover');
-      const searchInput = document.getElementById('search-input');
-      if (searchInput) searchInput.value = q;
+      document.getElementById('search-input').value = q;
+      // Automatically route natural-language questions (e.g. "Is rose a fruit?") to AI/Reasoning Mode
       if (isSimpleQuestion(q) && !COMMON_ALIASES[q.toLowerCase()]) {
-        return askAiMode(q, true);
+        return askAiMode(q, true); // typed in Direct search: free local answer
       }
-      const aiContainer = document.getElementById('ai-answer-container');
+      document.getElementById('ai-answer-container').innerHTML = '';
       const loader = document.getElementById('search-loader');
       const box = document.getElementById('spotlight-container');
-      if (aiContainer) aiContainer.innerHTML = '';
-      if (box) box.innerHTML = '';
-      loader?.classList.remove('hidden');
+      box.innerHTML = '';
+      loader.classList.remove('hidden');
 
       const seq = ++querySeq;
       const d = await resolveSingleOrganism(q);
       if (seq !== querySeq) return;
-      loader?.classList.add('hidden');
-      if (!box) return;
+      loader.classList.add('hidden');
 
       if (!d.found) {
         box.innerHTML = `
@@ -645,10 +721,8 @@
         return;
       }
 
-      window.currentSpeciesContext = `Species: ${d.commonName} (${d.scientificName}). Kingdom: ${d.logicalKingdom.category}. Summary: ${d.description.slice(0, 300)}`;
-
       const taxChain = d.taxonomy
-        ? ['kingdom', 'phylum', 'class', 'order', 'family', 'genus', 'species']
+        ? ['kingdom','phylum','class','order','family','genus','species']
             .filter(k => d.taxonomy[k])
             .map(k => `<span class="px-2.5 py-1 rounded-full well-slate text-[11px]"><span class="text-slate-400 uppercase text-[9px] mr-1">${k}</span><strong class="text-cyan-100">${escHtml(d.taxonomy[k])}</strong></span>`)
             .join('')
@@ -672,7 +746,8 @@
 
             <div class="md:col-span-7">
               <div class="flex flex-wrap gap-2 mb-2.5">
-                <span class="px-3 py-1 rounded-full text-xs font-bold border ${d.logicalKingdom.badgeClass}">${escHtml(d.logicalKingdom.category)}</span>${d.iucnBadge ? `<span class="px-3 py-1 rounded-full text-xs font-bold border ${d.iucnBadge.cls}">${escHtml(d.iucnBadge.label)}</span>` : ''}
+                <span class="px-3 py-1 rounded-full text-xs font-bold border ${d.logicalKingdom.badgeClass}">${escHtml(d.logicalKingdom.category)}</span>
+                ${d.iucnBadge ? `<span class="px-3 py-1 rounded-full text-xs font-bold border ${d.iucnBadge.cls}">${escHtml(d.iucnBadge.label)}</span>` : ''}
                 ${d.colId ? `<span class="px-3 py-1 rounded-full text-xs font-mono bg-teal-500/15 text-teal-200 border border-teal-400/30">COL: ${escHtml(d.colStatus || 'Verified')}</span>` : ''}
                 ${d.ncbiTaxId ? `<span class="px-3 py-1 rounded-full text-xs font-mono bg-sky-500/15 text-sky-300 border border-sky-400/25">NCBI TaxID: ${escHtml(d.ncbiTaxId)}</span>` : ''}
                 ${d.observations ? `<span class="px-3 py-1 rounded-full text-xs bg-slate-800/90 text-slate-200">${d.observations.toLocaleString()} field sightings</span>` : ''}
@@ -680,4 +755,881 @@
 
               <h3 class="font-display text-3xl sm:text-4xl font-black text-white leading-tight">${escHtml(d.commonName)}</h3>
               <p class="text-base italic text-cyan-300 font-medium mb-4">${escHtml(d.scientificName)}</p>
-              <p class="text-sm text-slate-200 leading-relaxed mb-5">${escHtml(
+              <p class="text-sm text-slate-200 leading-relaxed mb-5">${escHtml(d.description)}</p>
+
+              ${taxChain ? `<div class="mb-5"><div class="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-2">Verified Taxonomic Lineage (GBIF Backbone DB)</div><div class="flex flex-wrap gap-1.5">${taxChain}</div></div>` : ''}
+
+              <div class="flex flex-wrap gap-2">
+                ${d.colId ? `<a href="https://www.catalogueoflife.org/data/taxon/${encodeURIComponent(d.colId)}" target="_blank" rel="noopener" class="px-3.5 py-2 rounded-full text-xs font-bold well-slate text-teal-200 hover:border-teal-400/45">Catalogue of Life &nearr;</a>` : ''}
+                <a href="${d.gbifKey ? 'https://www.gbif.org/species/' + d.gbifKey : 'https://www.gbif.org/species/search?q=' + encodeURIComponent(d.scientificName)}" target="_blank" rel="noopener" class="px-3.5 py-2 rounded-full text-xs font-bold well-slate text-emerald-200 hover:border-emerald-400/45">GBIF Backbone &nearr;</a>
+                <a href="https://www.ncbi.nlm.nih.gov/Taxonomy/Browser/wwwtax.cgi?name=${encodeURIComponent(d.scientificName)}" target="_blank" rel="noopener" class="px-3.5 py-2 rounded-full text-xs font-bold well-slate text-sky-200 hover:border-sky-400/45">NCBI Taxonomy &nearr;</a>
+                ${d.inatId ? `<a href="https://www.inaturalist.org/taxa/${d.inatId}" target="_blank" rel="noopener" class="px-3.5 py-2 rounded-full text-xs font-bold well-slate text-cyan-200 hover:border-cyan-400/45">iNaturalist &nearr;</a>` : ''}
+                ${d.wikiUrl ? `<a href="${escHtml(d.wikiUrl)}" target="_blank" rel="noopener" class="px-3.5 py-2 rounded-full text-xs font-bold well-slate text-slate-200 hover:border-slate-400/45">Wikipedia &nearr;</a>` : ''}
+              </div>
+            </div>
+          </div>
+
+          <!-- GLOBAL DISTRIBUTION MAP (DEDICATED GBIF OCCURRENCE DB) -->
+          <div class="pt-5 border-t border-slate-700/60">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+              <div class="text-xs font-bold uppercase tracking-wider text-cyan-300">Global Distribution Map &middot; Dedicated GBIF Occurrence Database</div>
+              <div id="map-status" class="text-[11px] text-slate-400">Loading georeferenced occurrences...</div>
+            </div>
+            <div id="species-map" class="w-full h-64 rounded-2xl border border-slate-700/70"></div>
+          </div>
+
+          <!-- RECENT LITERATURE (DEDICATED EUROPE PMC DB) -->
+          ${d.papers.length ? `
+          <div class="pt-5 border-t border-slate-700/60">
+            <div class="text-xs font-bold uppercase tracking-wider text-amber-300 mb-3">Peer-Reviewed Literature &middot; Dedicated Europe PMC Database</div>
+            <div class="grid sm:grid-cols-3 gap-3">
+              ${d.papers.map(p => `
+                <a href="${p.pmid ? 'https://pubmed.ncbi.nlm.nih.gov/' + p.pmid + '/' : 'https://europepmc.org/search?query=' + encodeURIComponent(p.title || d.scientificName)}" target="_blank" rel="noopener" class="p-3.5 rounded-2xl well-slate hover:border-cyan-400/40 block transition">
+                  <div class="text-[10px] font-bold text-amber-300 mb-1">${escHtml(p.pubYear || 'Recent')} &middot; ${escHtml(p.journalTitle || 'Journal')}</div>
+                  <div class="text-xs text-slate-200 font-semibold leading-snug">${escHtml(stripHtml(p.title || '').slice(0, 100))}</div>
+                </a>`).join('')}
+            </div>
+          </div>` : ''}
+        </article>`;
+
+      renderOccurrenceMap(d.gbifKey, d.scientificName);
+    }
+
+    // =========================================================================
+    // 7. AI MODE (MULTI-DB GROUNDED + FLASH-LITE BACKEND WHEN LIVE)
+    // =========================================================================
+    async function askAiMode(question, free = false) {
+      const q = question.trim();
+      if (!q) return;
+      const aiBox = document.getElementById('ai-answer-container');
+      const spotBox = document.getElementById('spotlight-container');
+      const loader = document.getElementById('search-loader');
+      spotBox.innerHTML = '';
+      aiBox.innerHTML = '';
+
+      const seq = ++querySeq;
+      const cacheKey = (free ? 'local:' : '') + q.toLowerCase();
+      if (aiCache.has(cacheKey)) {
+        loader.classList.add('hidden');
+        aiBox.innerHTML = aiCache.get(cacheKey);
+        showToast('Loaded from cache (0 credits).');
+        return;
+      }
+
+      loader.classList.remove('hidden');
+
+      const vsMatch = q.match(/(?:compare\s+)?([a-zA-Z.\s]+?)\s+(?:vs\.?|versus|and)\s+([a-zA-Z.\s]+)/i);
+      let contextRecords = [];
+      if (vsMatch) {
+        const [r1, r2] = await Promise.all([resolveSingleOrganism(vsMatch[1]), resolveSingleOrganism(vsMatch[2])]);
+        if (r1.found) contextRecords.push(r1);
+        if (r2.found) contextRecords.push(r2);
+      } else {
+        const subject = extractSubjectFromQuestion(q);
+        const r = await resolveSingleOrganism(subject || q.replace(/\?+$/, ''));
+        if (r.found) contextRecords.push(r);
+      }
+
+      if (seq !== querySeq) return;
+
+      if (serverAiReady && !free) {
+        if (!chargeCredits(2, 'AI Mode Synthesis')) { loader.classList.add('hidden'); return; }
+        try {
+          const res = await fetch(`${BACKEND_BASE}/api/ai/ask`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ prompt: q, model: activeModel, context: contextRecords.map(r => ({ name: r.commonName, sci: r.scientificName, summary: r.description })) })
+          });
+          if (!res.ok) throw new Error();
+          const data = await res.json();
+          const html = renderAiCard(q, data.text || 'Synthesis complete.', contextRecords, `Tattva Cloud AI (${activeModel})`);
+          aiCache.set(cacheKey, html);
+          aiBox.innerHTML = html;
+          loader.classList.add('hidden');
+          return;
+        } catch {
+          refundCredits(2, 'AI Mode Synthesis');
+        }
+      }
+
+      loader.classList.add('hidden');
+      let bodyText = '';
+      if (contextRecords.length === 2) {
+        const [a, b] = contextRecords;
+        bodyText = `**${a.commonName}** (*${a.scientificName}*, ${a.taxonomy?.family || a.logicalKingdom.category}${a.iucnBadge ? ', ' + a.iucnBadge.label : ''}) vs. **${b.commonName}** (*${b.scientificName}*, ${b.taxonomy?.family || b.logicalKingdom.category}${b.iucnBadge ? ', ' + b.iucnBadge.label : ''}).\n\n• **${a.commonName}:** ${a.description}\n\n• **${b.commonName}:** ${b.description}`;
+      } else if (contextRecords.length === 1) {
+        const a = contextRecords[0];
+        bodyText = isSimpleQuestion(q)
+          ? answerSimpleQuestionLocally(q, a)
+          : `**${a.commonName}** (*${a.scientificName}*) is verified in GBIF Backbone & Catalogue of Life under **${a.logicalKingdom.category}**${a.taxonomy?.family ? ` (Family: ${a.taxonomy.family})` : ''}${a.iucnBadge ? ` — ${a.iucnBadge.label}` : ''}.\n\n${a.description}`;
+      } else {
+        bodyText = `No exact living organism was parsed from "${q}". Try asking about a species (e.g., *King Cobra*), comparing two organisms (*Tiger vs Cheetah*), or open **Sequence Lab** for DNA GC%, UniProtKB & ClinVar checks.`;
+      }
+
+      const html = renderAiCard(q, bodyText, contextRecords, 'Multi-Database Synthesis (0 credits)');
+      aiCache.set(cacheKey, html);
+      aiBox.innerHTML = html;
+    }
+
+    function renderAiCard(q, text, records, engineLabel) {
+      const formatted = escHtml(text)
+        .replace(/\*\*(.+?)\*\*/g, '<strong class="text-white">$1</strong>')
+        .replace(/\*(.+?)\*/g, '<em class="text-cyan-200">$1</em>')
+        .replace(/\n/g, '<br/>');
+      const chips = records.map(r => `
+        <button type="button" onclick="runQuery('${escJsAttr(r.scientificName)}')" class="px-3 py-1 rounded-full text-xs font-bold well-slate text-cyan-200 hover:border-cyan-400/50">
+          Open ${escHtml(r.commonName)} (${escHtml(r.scientificName)}) &rarr;
+        </button>`).join('');
+      return `
+        <div class="card-slate rounded-3xl p-6 border-emerald-400/30">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <span class="text-[11px] font-bold uppercase tracking-wider text-emerald-300">${escHtml(engineLabel)}</span>
+            <span class="text-[11px] text-slate-400">Query: "${escHtml(q)}"</span>
+          </div>
+          <div class="text-sm text-slate-200 leading-relaxed mb-4">${formatted}</div>
+          ${chips ? `<div class="flex flex-wrap gap-2 pt-3 border-t border-slate-700/60">${chips}</div>` : ''}
+        </div>`;
+    }
+
+    // =========================================================================
+    // 8. PHOTO ID (CAMERA, DRAG-DROP, QUALITY CHECK, TF.JS + GBIF VERIFICATION)
+    // =========================================================================
+    function loadScriptOnce(src) {
+      return new Promise((resolve, reject) => {
+        if (document.querySelector(`script[src="${src}"]`)) return resolve();
+        const s = document.createElement('script');
+        s.src = src;
+        s.onload = resolve;
+        s.onerror = reject;
+        document.head.appendChild(s);
+      });
+    }
+
+    async function ensureOnDeviceVision() {
+      if (cocoModel && mobileNetModel) return true;
+      if (!tfReadyPromise) {
+        tfReadyPromise = (async () => {
+          await loadScriptOnce('https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.20.0/dist/tf.min.js');
+          await loadScriptOnce('https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js');
+          await loadScriptOnce('https://cdn.jsdelivr.net/npm/@tensorflow-models/mobilenet@2.1.1/dist/mobilenet.min.js');
+          [cocoModel, mobileNetModel] = await Promise.all([
+            window.cocoSsd.load(),
+            window.mobilenet.load({ version: 2, alpha: 1.0 })
+          ]);
+          return true;
+        })();
+      }
+      return tfReadyPromise;
+    }
+
+    async function toggleCamera() {
+      if (cameraStream) { stopCamera(); return; }
+      try {
+        cameraStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+        const v = document.getElementById('camera-video');
+        v.srcObject = cameraStream;
+        document.getElementById('camera-panel').classList.remove('hidden');
+        document.getElementById('camera-toggle-btn').textContent = 'Stop Camera';
+      } catch {
+        showToast('Camera permission denied or unavailable.');
+      }
+    }
+    function stopCamera() {
+      if (cameraStream) { cameraStream.getTracks().forEach(t => t.stop()); cameraStream = null; }
+      document.getElementById('camera-panel')?.classList.add('hidden');
+      const btn = document.getElementById('camera-toggle-btn');
+      if (btn) btn.textContent = 'Use Camera';
+    }
+    function captureCameraFrame() {
+      const v = document.getElementById('camera-video');
+      if (!v || !v.videoWidth) return;
+      const c = document.createElement('canvas');
+      c.width = v.videoWidth; c.height = v.videoHeight;
+      c.getContext('2d').drawImage(v, 0, 0);
+      loadPreviewDataUrl(c.toDataURL('image/jpeg', 0.9));
+      stopCamera();
+    }
+
+    function handlePhotoSelected(e) {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = ev => loadPreviewDataUrl(ev.target.result);
+      reader.readAsDataURL(file);
+    }
+
+    function loadPreviewDataUrl(dataUrl) {
+      const img = document.getElementById('photo-preview');
+      img.onload = () => {
+        document.getElementById('photo-stage').classList.remove('hidden');
+        document.getElementById('photo-drop-hint').classList.add('hidden');
+        const overlay = document.getElementById('photo-overlay');
+        overlay.width = img.naturalWidth;
+        overlay.height = img.naturalHeight;
+        overlay.getContext('2d').clearRect(0, 0, overlay.width, overlay.height);
+        checkPhotoQuality(img);
+      };
+      img.src = dataUrl;
+      document.getElementById('photo-result').innerHTML = '';
+    }
+
+    function checkPhotoQuality(img) {
+      const bar = document.getElementById('photo-quality-bar');
+      const c = document.createElement('canvas');
+      c.width = 64; c.height = 64;
+      const ctx = c.getContext('2d');
+      ctx.drawImage(img, 0, 0, 64, 64);
+      const data = ctx.getImageData(0, 0, 64, 64).data;
+      let sum = 0;
+      for (let i = 0; i < data.length; i += 4) sum += (data[i] * 0.299 + data[i+1] * 0.587 + data[i+2] * 0.114);
+      const brightness = Math.round(sum / (64 * 64));
+      const lowRes = img.naturalWidth < 220 || img.naturalHeight < 220;
+      const dark = brightness < 45;
+      bar.classList.remove('hidden');
+      bar.innerHTML = `
+        <span class="text-slate-300">Resolution: <strong class="text-white">${img.naturalWidth}&times;${img.naturalHeight}px</strong> &middot; Brightness: <strong class="text-white">${brightness}/255</strong></span>
+        <span class="${(lowRes || dark) ? 'text-amber-300' : 'text-emerald-300'} font-bold">
+          ${lowRes ? 'Low resolution warning' : dark ? 'Photo looks dark — brighter light improves accuracy' : 'Good image quality'}
+        </span>`;
+    }
+
+    function drawDetections(detections, isRejected) {
+      const overlay = document.getElementById('photo-overlay');
+      const img = document.getElementById('photo-preview');
+      if (!overlay || !img) return;
+      overlay.width = img.naturalWidth;
+      overlay.height = img.naturalHeight;
+      const ctx = overlay.getContext('2d');
+      ctx.clearRect(0, 0, overlay.width, overlay.height);
+      const scale = Math.max(1, Math.round(overlay.width / 420));
+      detections.forEach(d => {
+        const [x, y, w, h] = d.bbox;
+        const color = isRejected ? '#fb7185' : '#22d3ee';
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 3 * scale;
+        ctx.strokeRect(x, y, w, h);
+        ctx.fillStyle = color;
+        ctx.font = `bold ${14 * scale}px Inter, sans-serif`;
+        const label = `${d.class} (${Math.round(d.score * 100)}%)`;
+        ctx.fillRect(x, Math.max(0, y - 22 * scale), ctx.measureText(label).width + 12 * scale, 22 * scale);
+        ctx.fillStyle = '#03151e';
+        ctx.fillText(label, x + 6 * scale, Math.max(16 * scale, y - 6 * scale));
+      });
+    }
+function compressImageDataUrl(img, maxDim = 1024, quality = 0.78) {
+  const w = img.naturalWidth || 0;
+  const h = img.naturalHeight || 0;
+  if (!w || !h) return img.src;
+  const scale = Math.min(1, maxDim / Math.max(w, h));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, Math.round(w * scale));
+  canvas.height = Math.max(1, Math.round(h * scale));
+  const ctx = canvas.getContext('2d');
+  ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+  return canvas.toDataURL('image/jpeg', quality);
+}
+
+function renderPhotoCandidates(candidates, sourceLabel) {
+  const out = document.getElementById('photo-result');
+  if (!out) return;
+  out.innerHTML = (candidates || []).map(c => `
+    <div class="p-4 rounded-2xl well-slate border border-cyan-400/30 flex flex-wrap items-center justify-between gap-3">
+      <div>
+        <div class="text-[10px] font-bold uppercase tracking-wider text-cyan-300">${escHtml(sourceLabel)}</div>
+        <div class="font-display text-lg font-bold text-white">${escHtml(c.common || c.commonName || c.sci || c.scientificName)}</div>
+        <div class="text-xs italic text-slate-300">${escHtml(c.sci || c.scientificName || '')} &middot; ${escHtml(String(c.conf ?? Math.round((c.confidence || 0) * 100)))}% match</div>
+      </div>
+      <button type="button" onclick="runQuery('${escJsAttr(c.sci || c.scientificName || c.common || c.commonName)}')" class="btn-primary px-4 py-2 rounded-full text-xs">
+        Open Spotlight
+      </button>
+    </div>
+  `).join('');
+}
+
+async function analyzeUploadedPhoto() {
+      const img = document.getElementById('photo-preview');
+      const out = document.getElementById('photo-result');
+      const stage = document.getElementById('photo-stage');
+      if (!img || stage.classList.contains('hidden')) {
+        out.innerHTML = `<div class="p-4 rounded-2xl well-slate text-xs text-amber-200">Please upload or capture a photo first.</div>`;
+        return;
+      }
+
+      const subjectLock = document.getElementById('photo-subject-lock').value;
+
+      if (!chargeCredits(3, 'Cloud Photo ID')) return;
+      out.innerHTML = `<div class="p-4 rounded-2xl well-slate text-xs text-cyan-200">Identifying with AI (${escHtml(activeModel)})...</div>`;
+     
+      try {
+      const compressed = compressImageDataUrl(img, 1024, 0.78);
+      const res = await fetch(`${BACKEND_BASE}/api/vision/identify`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          imageBase64: compressed,
+          image: compressed,
+          subjectLock,
+          subject: subjectLock,
+          model: activeModel
+        })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(`HTTP ${res.status}: ${data.error || 'Vision request failed'}`);
+      const isFound = data.found !== false && (data.isOrganism !== false) && Boolean(data.scientificName || data.commonName);
+      if (!isFound) {
+        out.innerHTML = `<div class="p-5 rounded-2xl bg-rose-950/40 border border-rose-500/40 text-xs text-rose-200"><strong>Organism Not Found:</strong> ${escHtml(data.reason || data.notes || 'No organism detected.')}</div>`;
+        return;
+      }
+      renderPhotoCandidates(
+        [{ common: data.commonName || data.scientificName, sci: data.scientificName, conf: Math.round((data.confidence || 0.85) * 100) }],
+        `AI Vision (${activeModel})`
+      );
+    } catch (err) {
+      refundCredits(3, 'Cloud Photo ID');
+      out.innerHTML = `<div class="p-4 rounded-2xl bg-rose-950/40 border border-rose-500/35 text-xs text-rose-200">Vision error: <code>${escHtml(err?.message || 'Could not reach /api/vision/identify')}</code>.</div>`;
+    }
+  }
+
+    // =========================================================================
+    // 9. SEQUENCE LAB PRO (4 SEPARATE SPECIALIZED DATABASES)
+    //    Local Exact Math + MyGene.info v3 + UniProtKB Swiss-Prot + NCBI ClinVar
+    // =========================================================================
+    function loadSampleSequence(key) {
+      const s = SEQ_SAMPLES[key];
+      if (!s) return;
+      document.getElementById('seq-gene-input').value = s.gene;
+      document.getElementById('seq-ref-input').value = s.ref;
+      document.getElementById('seq-query-input').value = `>${s.gene}_sample\n${s.seq}`;
+      runSequenceLab();
+    }
+
+    async function runSequenceLab() {
+      const raw = document.getElementById('seq-query-input').value.trim();
+      const refRaw = document.getElementById('seq-ref-input').value.trim();
+      const geneQuery = document.getElementById('seq-gene-input').value.trim();
+      const box = document.getElementById('seq-lab-result');
+      if (!raw) {
+        box.innerHTML = `<div class="p-4 rounded-2xl well-slate text-xs text-amber-200">Paste a FASTA or DNA sequence first, or click a sample button above.</div>`;
+        return;
+      }
+
+      // Engine 1: 100% Deterministic Local DNA QC, Diffs, RevComp & Translation
+      const clean = raw.replace(/^>.*$/gm,'').replace(/\s+/g,'').toUpperCase();
+      const refClean = refRaw.replace(/^>.*$/gm,'').replace(/\s+/g,'').toUpperCase();
+      const counts = { A:0, T:0, G:0, C:0, N:0 };
+      const invalidChars = [...new Set([...clean].filter(c => !'ATGCN'.includes(c)))];
+      for (const b of clean) if (b in counts) counts[b]++;
+      const known = counts.A + counts.T + counts.G + counts.C;
+      const gcPercent = known ? (((counts.G + counts.C) / known) * 100).toFixed(2) : '0.00';
+      const atPercent = known ? (((counts.A + counts.T) / known) * 100).toFixed(2) : '0.00';
+
+      const mutations = [];
+      if (refClean) {
+        const len = Math.max(clean.length, refClean.length);
+        for (let i = 0; i < len; i++) {
+          const r = refClean[i] || '-', a = clean[i] || '-';
+          if (r !== a) mutations.push({ pos: i + 1, ref: r, alt: a });
+        }
+      }
+      const qc = { length: clean.length, gcPercent, atPercent, counts, invalidChars, mutations };
+
+      box.innerHTML = `<div class="p-4 rounded-2xl well-slate text-xs text-cyan-200">Querying 3 separate molecular databases: MyGene.info v3 + UniProtKB Swiss-Prot + NCBI ClinVar...</div>`;
+
+      let geneInfo = null, uniprotEntry = null, clinvar = [];
+      if (geneQuery) {
+        const [mg, upHuman, cv] = await Promise.all([
+          // Dedicated Gene DB: MyGene.info v3
+          fetch(`https://mygene.info/v3/query?q=${encodeURIComponent(geneQuery)}&fields=symbol,name,summary,entrezgene,ensembl.gene&size=1`)
+            .then(r => r.ok ? r.json() : null).catch(() => null),
+          // Dedicated Protein DB: UniProtKB Swiss-Prot (Reviewed)
+          fetch(`https://rest.uniprot.org/uniprotkb/search?query=${encodeURIComponent('gene_exact:' + geneQuery + ' AND organism_id:9606 AND reviewed:true')}&size=1&format=json`)
+            .then(r => r.ok ? r.json() : null).catch(() => null),
+          // Dedicated Variant/Disease DB: NCBI ClinVar
+          fetch(`https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi?db=clinvar&term=${encodeURIComponent(geneQuery + ' AND pathogenic[clinsig]')}&retmode=json&retmax=5`)
+            .then(r => r.ok ? r.json() : null).catch(() => null)
+        ]);
+
+        if (mg?.hits?.[0]) geneInfo = mg.hits[0];
+
+        let upRec = upHuman?.results?.[0] || null;
+        if (!upRec) {
+          const upAny = await fetch(`https://rest.uniprot.org/uniprotkb/search?query=${encodeURIComponent('gene_exact:' + geneQuery + ' AND reviewed:true')}&size=1&format=json`)
+            .then(r => r.ok ? r.json() : null).catch(() => null);
+          upRec = upAny?.results?.[0] || null;
+        }
+        if (upRec) {
+          const fnComment = (upRec.comments || []).find(c => c.commentType === 'FUNCTION')?.texts?.[0]?.value || '';
+          uniprotEntry = {
+            accession: upRec.primaryAccession,
+            name: upRec.proteinDescription?.recommendedName?.fullName?.value || upRec.uniProtkbId,
+            organism: upRec.organism?.scientificName || '',
+            lengthAa: upRec.sequence?.length || null,
+            molWeight: upRec.sequence?.molWeight || null,
+            fn: fnComment,
+            url: `https://www.uniprot.org/uniprotkb/${encodeURIComponent(upRec.primaryAccession)}/entry`,
+            alphafoldUrl: `https://alphafold.ebi.ac.uk/entry/${encodeURIComponent(upRec.primaryAccession)}`
+          };
+        }
+
+        const ids = cv?.esearchresult?.idlist || [];
+        if (ids.length) {
+          const sum = await fetch(`https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esummary.fcgi?db=clinvar&id=${ids.join(',')}&retmode=json`)
+            .then(r => r.ok ? r.json() : null).catch(() => null);
+          clinvar = ids.map(id => {
+            const rec = sum?.result?.[id];
+            if (!rec) return null;
+            return {
+              title: rec.title || `ClinVar ${id}`,
+              sig: rec.clinical_significance?.description || 'Reported',
+              diseases: (rec.trait_set || []).map(t => t.trait_name).filter(Boolean).slice(0, 2),
+              url: `https://www.ncbi.nlm.nih.gov/clinvar/variation/${id}/`
+            };
+          }).filter(Boolean);
+        }
+      }
+
+      const revComp = clean.split('').reverse().map(b => ({ A: 'T', T: 'A', G: 'C', C: 'G', N: 'N' }[b] || b)).join('');
+      const codonTable = {
+        ATA:'I',ATC:'I',ATT:'I',ATG:'M',ACA:'T',ACC:'T',ACG:'T',ACT:'T',AAC:'N',AAT:'N',AAA:'K',AAG:'K',AGC:'S',AGT:'S',AGA:'R',AGG:'R',
+        CTA:'L',CTC:'L',CTG:'L',CTT:'L',CCA:'P',CCC:'P',CCG:'P',CCT:'P',CAC:'H',CAT:'H',CAA:'Q',CAG:'Q',CGA:'R',CGC:'R',CGG:'R',CGT:'R',
+        GTA:'V',GTC:'V',GTG:'V',GTT:'V',GCA:'A',GCC:'A',GCG:'A',GCT:'A',GAC:'D',GAT:'D',GAA:'E',GAG:'E',GGA:'G',GGC:'G',GGG:'G',GGT:'G',
+        TCA:'S',TCC:'S',TCG:'S',TCT:'S',TTC:'F',TTT:'F',TTA:'L',TTG:'L',TAC:'Y',TAT:'Y',TAA:'*',TAG:'*',TGC:'C',TGT:'C',TGA:'*',TGG:'W'
+      };
+      let protein = '';
+      for (let i = 0; i + 2 < clean.length; i += 3) protein += codonTable[clean.slice(i, i + 3)] || 'X';
+      const pctOf = n => qc.length ? ((n / qc.length) * 100).toFixed(1) : '0.0';
+      lastSequenceReport = { qc, geneQuery, geneInfo, uniprotEntry, clinvar, revComp, protein };
+
+      box.innerHTML = `
+        <div class="card-slate rounded-3xl p-5 sm:p-6 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="text-xs font-bold uppercase tracking-wider text-emerald-300">Exact Local DNA QC Engine (100% Deterministic)</span>
+            <div class="flex flex-wrap gap-2">
+              <button type="button" onclick="copyTextToClipboard('${escJsAttr(revComp)}', 'Reverse complement copied.')" class="px-3 py-1 rounded-full text-[11px] font-bold bg-slate-800 hover:bg-slate-700 border border-slate-600 text-cyan-200 transition">Copy RevComp</button>
+              <button type="button" onclick="exportSequenceReport()" class="px-3 py-1 rounded-full text-[11px] font-bold bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/35 text-emerald-200 transition">Export .md</button>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <div class="p-3 rounded-xl well-slate"><div class="text-[10px] uppercase text-slate-400 font-bold">Length</div><div class="text-lg font-mono font-bold text-white">${qc.length} bp</div></div>
+            <div class="p-3 rounded-xl well-slate"><div class="text-[10px] uppercase text-slate-400 font-bold">GC Content</div><div class="text-lg font-mono font-bold text-emerald-300">${qc.gcPercent}%</div></div>
+            <div class="p-3 rounded-xl well-slate"><div class="text-[10px] uppercase text-slate-400 font-bold">AT Content</div><div class="text-lg font-mono font-bold text-sky-300">${qc.atPercent}%</div></div>
+            <div class="p-3 rounded-xl well-slate"><div class="text-[10px] uppercase text-slate-400 font-bold">Mutations</div><div class="text-lg font-mono font-bold text-amber-300">${qc.mutations.length}</div></div>
+          </div>
+
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px] font-mono">
+            ${[['A','bg-emerald-400',qc.counts.A],['T','bg-sky-400',qc.counts.T],['G','bg-amber-400',qc.counts.G],['C','bg-cyan-400',qc.counts.C]].map(([b,col,cnt]) => `
+              <div class="p-2.5 rounded-xl well-slate">
+                <div class="flex justify-between mb-1"><span class="font-bold text-white">${b}</span><span class="text-slate-300">${cnt} (${pctOf(cnt)}%)</span></div>
+                <div class="w-full h-1.5 rounded-full bg-slate-800 overflow-hidden"><div class="h-full ${col}" style="width:${pctOf(cnt)}%"></div></div>
+              </div>`).join('')}
+          </div>
+
+          ${qc.invalidChars.length || qc.counts.N ? `<div class="p-3 rounded-xl bg-amber-950/40 border border-amber-400/35 text-xs text-amber-200">QC Warning: invalid bases [${escHtml(qc.invalidChars.join(', '))}] &middot; ambiguous N: ${qc.counts.N}</div>` : ''}
+          ${qc.mutations.length ? `<div><div class="text-[10px] uppercase font-bold text-amber-300 mb-1.5">Detected Reference Differences</div><div class="flex flex-wrap gap-1.5">${qc.mutations.slice(0, 24).map(m => `<span class="px-2.5 py-1 rounded-full text-[11px] font-mono bg-amber-400/15 border border-amber-400/30 text-amber-200">pos ${m.pos}: ${escHtml(m.ref)}&rarr;${escHtml(m.alt)}</span>`).join('')}</div></div>` : ''}
+          ${protein ? `<div class="p-3.5 rounded-2xl well-slate"><div class="text-[11px] font-bold uppercase tracking-wider text-teal-300 mb-1">Translated Reading Frame (+1)</div><div class="text-xs font-mono text-cyan-100 break-all">${escHtml(protein)}</div></div>` : ''}
+
+          <!-- Dedicated Gene DB: MyGene.info v3 -->
+          ${geneInfo ? `
+          <div class="p-4 rounded-2xl well-slate border-cyan-400/25">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+              <div class="text-xs font-bold text-cyan-300">Gene Function &mdash; ${escHtml(geneInfo.symbol)}</div>
+              <span class="db-pill">Dedicated DB: MyGene.info v3</span>
+            </div>
+            <p class="text-xs text-slate-200 leading-relaxed">${escHtml(geneInfo.summary || geneInfo.name)}</p>
+          </div>` : ''}
+
+          <!-- Dedicated Protein DB: UniProtKB Swiss-Prot -->
+          ${uniprotEntry ? `
+          <div class="p-4 rounded-2xl well-slate border-emerald-400/25">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+              <div class="text-xs font-bold text-emerald-300">Reviewed Protein &mdash; ${escHtml(uniprotEntry.name)} (${escHtml(uniprotEntry.accession)})</div>
+              <span class="db-pill">Dedicated DB: UniProtKB Swiss-Prot</span>
+            </div>
+            <div class="flex flex-wrap gap-2 text-[11px] font-mono text-slate-300 mb-2">
+              ${uniprotEntry.organism ? `<span>Organism: <strong class="text-white italic">${escHtml(uniprotEntry.organism)}</strong></span>` : ''}
+              ${uniprotEntry.lengthAa ? `<span>&middot; Length: <strong class="text-cyan-200">${uniprotEntry.lengthAa} aa</strong></span>` : ''}
+              ${uniprotEntry.molWeight ? `<span>&middot; Mass: <strong class="text-amber-200">${(uniprotEntry.molWeight / 1000).toFixed(1)} kDa</strong></span>` : ''}
+            </div>
+            ${uniprotEntry.fn ? `<p class="text-xs text-slate-300 leading-relaxed mb-2.5">${escHtml(uniprotEntry.fn.slice(0, 320))}${uniprotEntry.fn.length > 320 ? '...' : ''}</p>` : ''}
+            <div class="flex flex-wrap gap-2">
+              <a href="${escHtml(uniprotEntry.url)}" target="_blank" rel="noopener" class="px-3 py-1 rounded-full text-[11px] font-bold well-slate text-emerald-200 hover:border-emerald-400/45">UniProtKB Entry &nearr;</a>
+              <a href="${escHtml(uniprotEntry.alphafoldUrl)}" target="_blank" rel="noopener" class="px-3 py-1 rounded-full text-[11px] font-bold well-slate text-cyan-200 hover:border-cyan-400/45">AlphaFold 3D Structure &nearr;</a>
+            </div>
+          </div>` : ''}
+
+          <!-- Dedicated Variant DB: NCBI ClinVar -->
+          ${clinvar.length ? `
+          <div class="p-4 rounded-2xl well-slate border-purple-400/25">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+              <div class="text-xs font-bold text-purple-300">Associated Conditions (Non-Clinical Reference)</div>
+              <span class="db-pill">Dedicated DB: NCBI ClinVar</span>
+            </div>
+            <ul class="space-y-1.5 text-xs">${clinvar.map(c => `<li><a href="${escHtml(c.url)}" target="_blank" rel="noopener" class="text-cyan-200 hover:underline font-semibold">${escHtml(c.title)}</a> <span class="text-slate-400">(${escHtml(c.sig)}${c.diseases.length ? ' &middot; ' + escHtml(c.diseases.join(', ')) : ''})</span></li>`).join('')}</ul>
+          </div>` : ''}
+        </div>`;
+    }
+
+    function copyTextToClipboard(text, msg) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand('copy'); showToast(msg || 'Copied.'); } catch { showToast('Copy unavailable.'); }
+      document.body.removeChild(ta);
+    }
+
+    function exportSequenceReport() {
+      if (!lastSequenceReport) return;
+      const { qc, geneQuery, geneInfo, uniprotEntry, clinvar, revComp, protein } = lastSequenceReport;
+      const md = [
+        `# Tattva Sequence Report${geneQuery ? ' — ' + geneQuery : ''}`,
+        `- Length: ${qc.length} bp | GC: ${qc.gcPercent}% | AT: ${qc.atPercent}% | Mutations: ${qc.mutations.length}`,
+        revComp ? `\n## Reverse Complement\n\`\`\`\n${revComp}\n\`\`\`` : '',
+        protein ? `\n## Translated Frame (+1)\n\`\`\`\n${protein}\n\`\`\`` : '',
+        geneInfo ? `\n## Gene Function (MyGene.info v3 — ${geneInfo.symbol})\n${geneInfo.summary || geneInfo.name}` : '',
+        uniprotEntry ? `\n## Reviewed Protein (UniProtKB Swiss-Prot — ${uniprotEntry.accession})\n${uniprotEntry.name} (${uniprotEntry.lengthAa || '?'} aa)\n${uniprotEntry.fn || ''}` : '',
+        clinvar.length ? `\n## ClinVar Associations (NCBI ClinVar)\n${clinvar.map(c => `- ${c.title} (${c.sig}) — ${c.diseases.join(', ')}`).join('\n')}` : '',
+        `\n*Educational reference only — not a clinical diagnosis.*`
+      ].filter(Boolean).join('\n');
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([md], { type: 'text/markdown' }));
+      a.download = `tattva-sequence-${(geneQuery || 'report').toLowerCase()}.md`;
+      a.click();
+      showToast('Sequence report exported.');
+    }
+
+    // =========================================================================
+    // 10. MICROBES HUB, DUAL-DB DAILY NEWS, NOTEBOOK, COMPARE & CHATBOT
+    // =========================================================================
+    function renderMicrobeCatalog(cat) {
+      const list = cat === 'All' ? CURATED_MICROBES : CURATED_MICROBES.filter(m => m.cat === cat);
+      const grid = document.getElementById('microbe-catalog-grid');
+      if (!grid) return;
+      grid.innerHTML = list.map(m => `
+        <div onclick="inspectMicrobe('${escJsAttr(m.name)}', '${escJsAttr(m.taxId)}')" class="card-slate cursor-pointer rounded-2xl p-4 flex flex-col justify-between hover:border-cyan-400/45 transition">
+          <div>
+            <div class="flex items-center justify-between gap-2 mb-1.5">
+              <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-sky-500/15 text-sky-300 border border-sky-400/25">${escHtml(m.cat)}</span>
+              <span class="text-[10px] font-mono text-cyan-300/75">txid:${escHtml(m.taxId)}</span>
+            </div>
+            <h3 class="font-display font-bold text-white text-base italic">${escHtml(m.name)}</h3>
+            <p class="text-[11px] text-amber-300/85 mb-1.5">${escHtml(m.gram)}</p>
+            <p class="text-xs text-slate-300 leading-relaxed">${escHtml(m.bio)}</p>
+          </div>
+          <div class="mt-3 pt-2 border-t border-slate-700/50 text-[11px] font-bold text-cyan-300 flex justify-between">
+            <span>Inspect Genome &amp; Proteome</span><span>&rarr;</span>
+          </div>
+        </div>`).join('');
+    }
+
+    async function inspectMicrobe(query, presetTaxId = null) {
+      const loader = document.getElementById('microbe-loader');
+      const box = document.getElementById('microbe-detail-container');
+      if (!box) return;
+      box.innerHTML = '';
+      loader?.classList.remove('hidden');
+      box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+
+      try {
+        let taxId = presetTaxId;
+        if (!taxId) {
+          const s = await fetch(`https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi?db=taxonomy&term=${encodeURIComponent(query)}&retmode=json`).then(r => r.ok ? r.json() : null);
+          taxId = s?.esearchresult?.idlist?.[0] || null;
+        }
+        const [genomeRes, protRes, papersRes] = await Promise.all([
+          taxId ? fetch(`https://api.ncbi.nlm.nih.gov/datasets/v2/genome/taxon/${encodeURIComponent(taxId)}/dataset_report?page_size=1`).then(r => r.ok ? r.json() : null).catch(() => null) : null,
+          taxId ? fetch(`https://rest.uniprot.org/proteomes/search?query=taxonomy_id:${encodeURIComponent(taxId)}&size=1&format=json`).then(r => r.ok ? r.json() : null).catch(() => null) : null,
+          fetch(`https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=${encodeURIComponent('TITLE:"' + query + '"')}&format=json&pageSize=3`).then(r => r.ok ? r.json() : null).catch(() => null)
+        ]);
+        const rep = genomeRes?.reports?.[0];
+        const bp = Number(rep?.assembly_stats?.total_sequence_length || 0);
+        const sizeMb = bp ? (bp / 1e6).toFixed(2) + ' Mb' : 'See NCBI';
+        const gc = rep?.assembly_stats?.gc_percent ? Number(rep.assembly_stats.gc_percent).toFixed(1) + '%' : 'See NCBI';
+        const level = rep?.assembly_info?.assembly_level || 'Reference';
+        const protCount = protRes?.results?.[0]?.proteinCount;
+        const papers = papersRes?.resultList?.result || [];
+        const curated = CURATED_MICROBES.find(m => m.name.toLowerCase() === query.toLowerCase());
+
+        box.innerHTML = `
+          <article class="card-slate rounded-3xl p-5 sm:p-7 border-sky-400/35">
+            <div class="flex flex-wrap items-start justify-between gap-3 pb-4 border-b border-slate-700/50 mb-4">
+              <div>
+                <div class="flex flex-wrap gap-2 mb-1.5">
+                  ${taxId ? `<span class="px-2.5 py-0.5 rounded-full text-xs font-mono bg-sky-500/20 text-sky-200 border border-sky-400/30">NCBI Taxonomy: ${escHtml(taxId)}</span>` : ''}
+                  ${curated ? `<span class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-500/15 text-emerald-200 border border-emerald-400/30">${escHtml(curated.cat)}</span>` : ''}
+                </div>
+                <h2 class="font-display text-2xl sm:text-3xl font-black text-white italic">${escHtml(query)}</h2>
+                <p class="text-xs text-slate-300 mt-1">${escHtml(curated?.bio || 'Live molecular profile pulled separately from NCBI Datasets v2, UniProt Proteomes & Europe PMC.')}</p>
+              </div>
+              <button type="button" onclick="runQuery('${escJsAttr(query)}')" class="btn-primary px-4 py-2 rounded-full text-xs">Open Full Spotlight &rarr;</button>
+            </div>
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-4">
+              <div class="p-3 rounded-xl well-slate"><div class="text-[10px] uppercase text-slate-400 font-bold">Genome Size (Datasets v2)</div><div class="text-lg font-mono font-bold text-white">${escHtml(sizeMb)}</div></div>
+              <div class="p-3 rounded-xl well-slate"><div class="text-[10px] uppercase text-slate-400 font-bold">GC Content (Datasets v2)</div><div class="text-lg font-mono font-bold text-emerald-300">${escHtml(gc)}</div></div>
+              <div class="p-3 rounded-xl well-slate"><div class="text-[10px] uppercase text-slate-400 font-bold">Assembly Level</div><div class="text-base font-bold text-cyan-200">${escHtml(level)}</div></div>
+              <div class="p-3 rounded-xl well-slate"><div class="text-[10px] uppercase text-slate-400 font-bold">Proteins (UniProt DB)</div><div class="text-lg font-mono font-bold text-amber-300">${protCount ? protCount.toLocaleString() : 'Indexed'}</div></div>
+            </div>
+            ${papers.length ? `<div class="pt-3 border-t border-slate-700/50"><div class="text-[11px] font-bold uppercase tracking-wider text-cyan-300 mb-2">Recent Papers &middot; Dedicated Europe PMC DB</div><div class="grid sm:grid-cols-3 gap-2">${papers.map(p => `<a href="${p.pmid ? 'https://pubmed.ncbi.nlm.nih.gov/' + p.pmid + '/' : 'https://europepmc.org/search?query=' + encodeURIComponent(p.title || query)}" target="_blank" rel="noopener" class="p-3 rounded-xl well-slate hover:border-cyan-400/40 text-xs text-slate-200 block"><div class="text-[10px] text-amber-300 font-bold mb-1">${escHtml(p.pubYear || 'Recent')}</div>${escHtml(stripHtml(p.title || '').slice(0, 85))}</a>`).join('')}</div></div>` : ''}
+          </article>`;
+      } catch {
+        box.innerHTML = `<div class="card-slate rounded-3xl p-5 text-xs text-rose-300">Could not load live microbe metrics right now.</div>`;
+      } finally {
+        loader?.classList.add('hidden');
+      }
+    }
+
+    function setNewsSource(src) {
+      newsSource = src;
+      document.getElementById('news-src-epmc').className = src === 'epmc'
+        ? 'px-3.5 py-1.5 rounded-full text-xs font-bold bg-cyan-500/20 border border-cyan-400/40 text-cyan-200'
+        : 'px-3.5 py-1.5 rounded-full text-xs font-semibold well-slate text-slate-300 hover:text-white';
+      document.getElementById('news-src-crossref').className = src === 'crossref'
+        ? 'px-3.5 py-1.5 rounded-full text-xs font-bold bg-cyan-500/20 border border-cyan-400/40 text-cyan-200'
+        : 'px-3.5 py-1.5 rounded-full text-xs font-semibold well-slate text-slate-300 hover:text-white';
+      loadDailyNews(lastNewsTopic);
+    }
+
+    async function loadDailyNews(topic = lastNewsTopic) {
+      lastNewsTopic = topic;
+      const grid = document.getElementById('news-grid');
+      grid.innerHTML = `<div class="col-span-full text-center text-xs text-cyan-200 py-8">Loading live articles from ${newsSource === 'epmc' ? 'Europe PMC' : 'Crossref DOI Registry'}...</div>`;
+      try {
+        if (newsSource === 'crossref') {
+          const d = await fetch(`https://api.crossref.org/works?query=${encodeURIComponent(topic)}&filter=type:journal-article&sort=published&order=desc&rows=6`).then(r => r.json());
+          const items = d?.message?.items || [];
+          grid.innerHTML = items.map(it => {
+            const title = (it.title && it.title[0]) || 'Peer-reviewed biological study';
+            const journal = (it['container-title'] && it['container-title'][0]) || 'Journal';
+            const year = it.issued?.['date-parts']?.[0]?.[0] || 'Recent';
+            const url = it.URL || (it.DOI ? `https://doi.org/${it.DOI}` : '#');
+            return `
+              <a href="${escHtml(url)}" target="_blank" rel="noopener" class="card-slate rounded-2xl p-4 block hover:border-cyan-400/40 transition">
+                <div class="flex items-center justify-between gap-2 text-[10px] font-bold text-amber-300 mb-1.5">
+                  <span>${escHtml(year)} &middot; ${escHtml(journal.slice(0, 32))}</span>
+                  <span class="px-2 py-0.5 rounded-full bg-teal-500/15 text-teal-200">Crossref DOI</span>
+                </div>
+                <h3 class="font-display font-bold text-white text-sm leading-snug mb-1.5">${escHtml(stripHtml(title))}</h3>
+                <p class="text-[11px] font-mono text-slate-400 truncate">DOI: ${escHtml(it.DOI || 'Verified')}</p>
+              </a>`;
+          }).join('');
+        } else {
+          const epmcQuery = topic.split(/\s+/).join(' OR ');
+          const d = await fetch(`https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=${encodeURIComponent('(' + epmcQuery + ') SORT_DATE:y')}&format=json&pageSize=6`).then(r => r.json());
+          const list = d?.resultList?.result || [];
+          grid.innerHTML = list.map(p => `
+            <a href="${p.pmid ? 'https://pubmed.ncbi.nlm.nih.gov/' + p.pmid + '/' : 'https://europepmc.org/search?query=' + encodeURIComponent(p.title || '')}" target="_blank" rel="noopener" class="card-slate rounded-2xl p-4 block hover:border-cyan-400/40 transition">
+              <div class="flex items-center justify-between gap-2 text-[10px] font-bold text-amber-300 mb-1.5">
+                <span>${escHtml(p.pubYear || 'Recent')} &middot; ${escHtml((p.journalTitle || 'Journal').slice(0, 30))}</span>
+                <span class="px-2 py-0.5 rounded-full bg-cyan-500/15 text-cyan-200">Europe PMC</span>
+              </div>
+              <h3 class="font-display font-bold text-white text-sm leading-snug mb-1.5">${escHtml(stripHtml(p.title || ''))}</h3>
+              <p class="text-[11px] text-slate-400">${escHtml(stripHtml(p.abstractText || 'Open-access biological discovery.').slice(0, 165))}...</p>
+            </a>`).join('');
+        }
+      } catch {
+        grid.innerHTML = `<div class="col-span-full text-center text-xs text-rose-300">Could not load articles from selected database.</div>`;
+      }
+    }
+
+    function saveToNotebook(commonName, scientificName, taxId) {
+      if (!notebook.some(n => n.scientificName === scientificName)) {
+        notebook.unshift({ commonName, scientificName, taxId });
+        localStorage.setItem('tattva_notebook_v4', JSON.stringify(notebook));
+        renderNotebook();
+      }
+      toggleNotebook(true);
+      showToast('Saved to Field Notebook.');
+    }
+    function exportNotebook() {
+      if (!notebook.length) { showToast('Notebook is empty.'); return; }
+      const md = `# Tattva Field Notebook\n\n` + notebook.map(n => `- **${n.commonName}** (*${n.scientificName}*)${n.taxId ? ' — NCBI TaxID: ' + n.taxId : ''}`).join('\n');
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([md], { type: 'text/markdown' }));
+      a.download = 'tattva-field-notebook.md';
+      a.click();
+      showToast('Field Notebook exported.');
+    }
+    function renderNotebook() {
+      const c = document.getElementById('notebook-count');
+      const l = document.getElementById('notebook-list');
+      if (c) c.textContent = notebook.length;
+      if (!l) return;
+      l.innerHTML = notebook.length
+        ? notebook.map((n, i) => `
+            <div class="p-3 rounded-xl well-slate flex items-center justify-between gap-2">
+              <div class="cursor-pointer" onclick="toggleNotebook(false); runQuery('${escJsAttr(n.scientificName)}')">
+                <div class="font-bold text-white">${escHtml(n.commonName)}</div>
+                <div class="italic text-cyan-300 text-[11px]">${escHtml(n.scientificName)}</div>
+              </div>
+              <button type="button" onclick="notebook.splice(${i},1); localStorage.setItem('tattva_notebook_v4',JSON.stringify(notebook)); renderNotebook();" class="text-rose-300 hover:text-rose-200 text-[11px]">Remove</button>
+            </div>`).join('')
+        : `<p class="text-slate-400 text-center mt-8">No saved organisms yet.</p>`;
+    }
+    function toggleNotebook(open) { document.getElementById('notebook-drawer')?.classList.toggle('translate-x-full', !open); }
+    function openCompareModal() { document.getElementById('compare-modal')?.classList.remove('hidden'); }
+    function closeCompareModal() { document.getElementById('compare-modal')?.classList.add('hidden'); }
+    function openCreditsModal() { updateCreditsUI(); document.getElementById('credits-modal')?.classList.remove('hidden'); }
+    function closeCreditsModal() { document.getElementById('credits-modal')?.classList.add('hidden'); }
+    function sendToCompare(sciName) {
+      openCompareModal();
+      const slot = !compareSlots[1] ? 1 : 2;
+      document.getElementById(`cmp-input-${slot}`).value = sciName;
+      loadCompareSlot(slot);
+    }
+
+    async function loadCompareSlot(n) {
+      const q = document.getElementById(`cmp-input-${n}`)?.value.trim();
+      if (!q) return;
+      const box = document.getElementById(`cmp-slot-${n}`);
+      box.innerHTML = `<span class="text-xs text-cyan-300">Resolving ${escHtml(q)} across GBIF, COL &amp; iNaturalist...</span>`;
+      const d = await resolveSingleOrganism(q);
+      compareSlots[n] = d;
+      if (!d.found) { box.innerHTML = `<span class="text-xs text-amber-300">Organism not found.</span>`; return; }
+      box.className = 'p-4 rounded-2xl well-slate';
+      box.innerHTML = `
+        <div class="flex items-center gap-3 mb-2">
+          ${d.photos[0] ? `<img src="${escHtml(d.photos[0])}" class="w-12 h-12 rounded-xl object-cover border border-slate-700" alt="${escHtml(d.commonName)}" />` : ''}
+          <div>
+            <h4 class="font-display font-bold text-white text-lg leading-tight">${escHtml(d.commonName)}</h4>
+            <p class="text-xs italic text-cyan-300">${escHtml(d.scientificName)}</p>
+          </div>
+        </div>
+        <div class="flex flex-wrap gap-1.5 mb-2 text-[10px]">
+          <span class="px-2 py-0.5 rounded-full border ${d.logicalKingdom.badgeClass}">${escHtml(d.logicalKingdom.category)}</span>
+          ${d.iucnBadge ? `<span class="px-2 py-0.5 rounded-full border ${d.iucnBadge.cls}">${escHtml(d.iucnBadge.label)}</span>` : ''}
+          ${d.ncbiTaxId ? `<span class="px-2 py-0.5 rounded-full font-mono bg-sky-500/15 text-sky-300">TaxID: ${escHtml(d.ncbiTaxId)}</span>` : ''}
+        </div>
+        <p class="text-xs text-slate-300 leading-relaxed mb-2">${escHtml(d.description.slice(0, 175))}...</p>
+        <button type="button" onclick="closeCompareModal(); runQuery('${escJsAttr(d.scientificName)}')" class="text-[11px] font-bold text-cyan-300 hover:underline">Open Full Spotlight &rarr;</button>`;
+
+      const diffBox = document.getElementById('cmp-diff-box');
+      if (diffBox && compareSlots[1]?.found && compareSlots[2]?.found) {
+        const a = compareSlots[1], b = compareSlots[2];
+        const rows = [
+          ['Kingdom (GBIF)', a.taxonomy?.kingdom || a.logicalKingdom.category, b.taxonomy?.kingdom || b.logicalKingdom.category],
+          ['Class / Order (GBIF)', `${a.taxonomy?.class || '—'} / ${a.taxonomy?.order || '—'}`, `${b.taxonomy?.class || '—'} / ${b.taxonomy?.order || '—'}`],
+          ['Family (GBIF)', a.taxonomy?.family || '—', b.taxonomy?.family || '—'],
+          ['IUCN Status (iNaturalist)', a.iucnBadge?.label || 'Not Evaluated', b.iucnBadge?.label || 'Not Evaluated'],
+          ['Field Sightings (iNaturalist)', a.observations.toLocaleString(), b.observations.toLocaleString()],
+          ['NCBI TaxID', a.ncbiTaxId || '—', b.ncbiTaxId || '—']
+        ];
+        diffBox.classList.remove('hidden');
+        diffBox.innerHTML = `
+          <div class="font-display font-bold text-cyan-300 mb-2">Multi-Database Comparison Matrix</div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs border-collapse">
+              <thead><tr class="border-b border-slate-700 text-slate-400"><th class="py-1.5 pr-3">Field / Database</th><th class="py-1.5 pr-3 text-white">${escHtml(a.commonName)}</th><th class="py-1.5 text-white">${escHtml(b.commonName)}</th></tr></thead>
+              <tbody>${rows.map(([k, v1, v2]) => `<tr class="border-b border-slate-800/80"><td class="py-1.5 pr-3 text-slate-400">${escHtml(k)}</td><td class="py-1.5 pr-3 text-cyan-100">${escHtml(v1)}</td><td class="py-1.5 text-emerald-100">${escHtml(v2)}</td></tr>`).join('')}</tbody>
+            </table>
+          </div>`;
+      }
+    }
+
+    function toggleChatWidget(open) {
+      document.getElementById('chat-widget')?.classList.toggle('hidden', !open);
+      document.getElementById('chat-fab')?.classList.toggle('hidden', open);
+    }
+    function sendChatQuick(text) {
+      document.getElementById('chat-input').value = text;
+      handleChatSubmit({ preventDefault() {} });
+    }
+    async function handleChatSubmit(e) {
+      e.preventDefault();
+      const inp = document.getElementById('chat-input');
+      const msg = inp.value.trim();
+      if (!msg) return;
+      inp.value = '';
+      const box = document.getElementById('chat-messages');
+      box.insertAdjacentHTML('beforeend', `<div class="p-2.5 rounded-2xl bg-cyan-500/20 border border-cyan-400/30 text-cyan-50 ml-6">${escHtml(msg)}</div>`);
+
+      if (/gc\s*content/i.test(msg)) {
+        box.insertAdjacentHTML('beforeend', `<div class="p-2.5 rounded-2xl well-slate text-slate-200 mr-6"><strong>GC Content</strong> is computed locally with 100% mathematical precision: <code>(G+C)/(A+T+G+C) × 100</code>. Open <strong>Sequence Lab</strong> to query MyGene.info, UniProtKB Swiss-Prot & NCBI ClinVar together.</div>`);
+      } else {
+        try {
+          const res = await fetch(`${BACKEND_BASE}/api/assistant/chat`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ message: msg, context: `Active view: ${activeView}` })
+          });
+          if (!res.ok) throw new Error();
+          const data = await res.json();
+          const aiReply = escHtml(data.reply || data.text || 'No response generated.')
+            .replace(/\n/g, '<br>')
+            .replace(/\*\*(.+?)\*\*/g, '<strong class="text-white">$1</strong>')
+            .replace(/\*(.+?)\*/g, '<em class="text-cyan-200">$1</em>');
+          box.insertAdjacentHTML('beforeend', `<div class="p-2.5 rounded-2xl well-slate text-slate-200 mr-6">${aiReply}</div>`);
+        } catch {
+          const vs = msg.match(/([a-zA-Z.\s]+?)\s+(?:vs\.?|versus)\s+([a-zA-Z.\s]+)/i);
+          if (vs) {
+            const [a, b] = await Promise.all([resolveSingleOrganism(vs[1]), resolveSingleOrganism(vs[2])]);
+            if (a.found && b.found) {
+              box.insertAdjacentHTML('beforeend', `<div class="p-2.5 rounded-2xl well-slate text-slate-200 mr-6"><strong>${escHtml(a.commonName)}</strong> (<em>${escHtml(a.scientificName)}</em>, ${escHtml(a.taxonomy?.family || a.logicalKingdom.category)}) vs <strong>${escHtml(b.commonName)}</strong> (<em>${escHtml(b.scientificName)}</em>, ${escHtml(b.taxonomy?.family || b.logicalKingdom.category)}).</div>`);
+            } else {
+              box.insertAdjacentHTML('beforeend', `<div class="p-2.5 rounded-2xl well-slate text-slate-300 mr-6">Could not match both species for comparison. Try <em>Tiger vs Cheetah</em>.</div>`);
+            }
+          } else {
+            const subject = extractSubjectFromQuestion(msg);
+            const d = await resolveSingleOrganism(subject || msg);
+            const reply = d.found
+              ? (isSimpleQuestion(msg)
+                  ? escHtml(answerSimpleQuestionLocally(msg, d))
+                  : `<strong>${escHtml(d.commonName)}</strong> (<em>${escHtml(d.scientificName)}</em>)${d.iucnBadge ? ' · ' + escHtml(d.iucnBadge.label) : ''}. ${escHtml(d.description.slice(0, 170))}...`)
+              : `No living organism matched "${escHtml(msg)}". Try <em>Rose</em>, <em>Cobra</em>, <em>King Cobra</em>, <em>Tiger</em>, or <em>Is rose a fruit?</em>`;
+            const formattedReply = reply
+              .replace(/\n/g, '<br>')
+              .replace(/\*\*(.+?)\*\*/g, '<strong class="text-white">$1</strong>')
+              .replace(/\*(.+?)\*/g, '<em class="text-cyan-200">$1</em>');
+            box.insertAdjacentHTML('beforeend', d.found
+              ? `<div class="p-2.5 rounded-2xl well-slate text-slate-200 mr-6">${formattedReply} <button type="button" onclick="runQuery('${escJsAttr(d.scientificName)}')" class="text-cyan-300 underline ml-1">Open ${escHtml(d.commonName)}</button></div>`
+              : `<div class="p-2.5 rounded-2xl well-slate text-slate-300 mr-6">${formattedReply}</div>`);
+          }
+        }
+      }
+      box.scrollTop = box.scrollHeight;
+    }
+
+    // =========================================================================
+    // 11. DRAG & DROP + KEYBOARD SHORTCUTS + INITIALIZATION
+    // =========================================================================
+    document.addEventListener('DOMContentLoaded', () => {
+      const dz = document.getElementById('photo-dropzone');
+      if (dz) {
+        ['dragenter','dragover'].forEach(ev => dz.addEventListener(ev, e => { e.preventDefault(); dz.classList.add('drop-active'); }));
+        ['dragleave','drop'].forEach(ev => dz.addEventListener(ev, e => { e.preventDefault(); dz.classList.remove('drop-active'); }));
+        dz.addEventListener('drop', e => {
+          const file = e.dataTransfer?.files?.[0];
+          if (file && file.type.startsWith('image/')) {
+            const reader = new FileReader();
+            reader.onload = ev => loadPreviewDataUrl(ev.target.result);
+            reader.readAsDataURL(file);
+          }
+        });
+      }
+
+      document.getElementById('microbe-search-form')?.addEventListener('submit', e => {
+        e.preventDefault();
+        const q = document.getElementById('microbe-search-input')?.value.trim();
+        if (q) inspectMicrobe(q);
+      });
+
+      document.addEventListener('keydown', e => {
+        if (e.key === '/' && document.activeElement?.tagName !== 'INPUT' && document.activeElement?.tagName !== 'TEXTAREA') {
+          e.preventDefault();
+          if (activeView !== 'discover') switchView('discover');
+          document.getElementById('search-input')?.focus();
+        } else if (e.key === 'Escape') {
+          closeCompareModal();
+          closeCreditsModal();
+          closeDbMatrixModal();
+          toggleNotebook(false);
+          toggleChatWidget(false);
+        }
+      });
+
+      if (localStorage.getItem('tattva_user_email')) {
+        enterApp(localStorage.getItem('tattva_user_email'));
+      }
+    });
