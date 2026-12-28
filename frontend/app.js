@@ -959,6 +959,7 @@ function captureCameraFrame() {
   loadPreviewDataUrl(c.toDataURL('image/jpeg', 0.9));
   stopCamera();
 }
+>>>>>>> 062d6ae0f4f6ad3045627287b4fbe2b0ac5c0f70
 
 function handlePhotoSelected(e) {
   const file = e.target.files?.[0];
@@ -1095,6 +1096,7 @@ async function runOnDeviceFallback(img, out) {
   }
 }
 
+>>>>>>> 062d6ae0f4f6ad3045627287b4fbe2b0ac5c0f70
 async function analyzeUploadedPhoto() {
   const img = document.getElementById('photo-preview');
   const out = document.getElementById('photo-result');
@@ -1110,13 +1112,37 @@ async function analyzeUploadedPhoto() {
   const modelName = typeof activeModel !== 'undefined' && activeModel ? activeModel : 'default';
 
   if (!chargeCredits(3, 'Cloud Photo ID')) return;
+<<<<<<< HEAD
+=======
   out.innerHTML = `<div class="p-4 rounded-2xl well-slate text-xs text-cyan-200">Identifying with AI (${escHtml(modelName)})...</div>`;
+>>>>>>> 062d6ae0f4f6ad3045627287b4fbe2b0ac5c0f70
+
+  const setThinking = (stepText) => {
+    out.innerHTML = `
+      <div class="p-4 rounded-2xl well-slate border border-cyan-400/20 text-xs text-cyan-200 flex items-center gap-2">
+        <span class="animate-pulse">●</span>
+        <span>${escHtml(stepText)}</span>
+      </div>`;
+  };
 
   try {
+<<<<<<< HEAD
+    // Step 1: Compress & send to AI
+    setThinking(`Step 1/3: Inspecting visual traits (${modelName})...`);
     const compressed = compressImageDataUrl(img, 1024, 0.78);
+=======
+    const compressed = compressImageDataUrl(img, 1024, 0.78);
+>>>>>>> 062d6ae0f4f6ad3045627287b4fbe2b0ac5c0f70
     const res = await fetch(`${BACKEND_BASE}/api/vision/identify`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
+<<<<<<< HEAD
+      body: JSON.stringify({
+        image: compressed,
+        subject: subjectLock,
+        model: modelName
+      })
+=======
       body: JSON.stringify({
         imageBase64: compressed,
         subjectLock,
@@ -1153,6 +1179,7 @@ async function analyzeUploadedPhoto() {
     renderPhotoCandidates(list, `AI Vision (${modelName})`);
   } catch (err) {
     console.warn('Cloud vision failed, falling back to on-device:', err);
+>>>>>>> 062d6ae0f4f6ad3045627287b4fbe2b0ac5c0f70
     refundCredits(3, 'Cloud Photo ID');
     await runOnDeviceFallback(img, out);
   }
